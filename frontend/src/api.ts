@@ -1,7 +1,22 @@
-export async function apiRequest(path:string,method='GET',body?:unknown){
+import { syncOperation } from './syncOperations';
+async function request(path:string,method='GET',body?:unknown){
  let response:Response;
  try{response=await fetch('/api'+path,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})}
  catch{throw new Error('Sem conexão com o aplicativo. Verifique se ele está aberto e tente novamente.')}
  if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(typeof error?.detail==='string'?error.detail:'Não foi possível salvar. Verifique os campos.')}
  return response.json();
+}
+export async function apiRequest(path:string,method='GET',body?:unknown){
+ const operation=syncOperation(path,method,body);
+ if(!operation){const result=await request(path,method,body);if(method!=='GET'&&path!=='/preferences'&&!path.startsWith('/sync/jobs'))window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:'Operação concluída.'}));return result;}
+ let job=await request('/sync/jobs','POST',operation);
+ window.dispatchEvent(new Event('sync-job-created'));
+ while(job.state==='queued'||job.state==='running'){
+  await new Promise(resolve=>setTimeout(resolve,700));
+  job=await request(`/sync/jobs/${job.id}`);
+ }
+ window.dispatchEvent(new Event('sync-job-finished'));
+ if(job.state==='failed')throw new Error(job.error||job.message);
+ window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:job.state==='partial'?'Operação concluída com observações. Confira as sincronizações.':'Sincronização concluída.'}));
+ return job.result;
 }

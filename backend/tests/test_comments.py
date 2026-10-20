@@ -1,3 +1,6 @@
+from app.schemas import ProjectInput, TaskInput
+from app.models import Project
+from app.models import Task
 import asyncio
 import unittest
 from unittest.mock import patch
@@ -5,18 +8,18 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 
-from app import main
+from app import main, database as db
 
 
 class CommentsTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:', connect_args={'check_same_thread': False})
-        self.engine_patch = patch.object(main, 'engine', self.engine)
+        self.engine_patch = patch.object(db, 'engine', self.engine)
         self.engine_patch.start()
         self.lifespan = main.lifespan(main.app)
         asyncio.run(self.lifespan.__aenter__())
-        project = main.create_project(main.ProjectInput(name='Projeto'))
-        self.task = main.create_task(main.TaskInput(title='Tarefa', project_id=project['id'], assignee='Ana'))
+        project = main.create_project(ProjectInput(name='Projeto'))
+        self.task = main.create_task(TaskInput(title='Tarefa', project_id=project['id'], assignee='Ana'))
 
     def tearDown(self):
         asyncio.run(self.lifespan.__aexit__(None, None, None))

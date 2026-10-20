@@ -89,3 +89,35 @@ test('monta uma semana completa e navega entre semanas', () => {
   assert.equal(shiftDays('2026-12-28', 7), '2027-01-04');
   assert.equal(shiftDays('2026-01-05', -7), '2025-12-29');
 });
+
+
+import { matchesTaskFilter, emptyTaskFilter } from '../.test-build/taskFilters.js';
+test('filtros dinâmicos respeitam perfil, prazo e envio de horas',()=>{
+ const task={id:1,title:'Entrega',project_id:1,status:'doing',priority:'high',assignee:' Ana ',due_date:'2026-10-01',label_ids:[2],runrunit_id:123};
+ const board={projects:[{id:1,name:'Cliente'}],labels:[{id:2,name:'Urgente'}],entries:[{task_id:1,runrunit_synced_at:null}]};
+ const match=(specialFilter,changed=task,profile='ana')=>matchesTaskFilter(changed,board,{...emptyTaskFilter,specialFilter},profile,'2026-10-07');
+ assert.equal(match('mine'),true);assert.equal(match('mine',task,'Bia'),false);
+ assert.equal(match('overdue'),true);assert.equal(match('overdue',{...task,status:'done'}),false);
+ assert.equal(match('pending_runrun'),true);board.entries[0].runrunit_synced_at='today';assert.equal(match('pending_runrun'),false);
+ assert.equal(matchesTaskFilter(task,board,{...emptyTaskFilter,query:'cliente',priority:'high',labelFilter:'2'},'ana','2026-10-07'),true);
+ assert.equal(matchesTaskFilter(task,board,{...emptyTaskFilter,project:'999'},'ana','2026-10-07'),false);
+});
+
+import { planningWarnings } from '../.test-build/calendarPlanning.js';
+test('filtro Jira inclui pendentes e falhas e exclui enviados ou incertos',()=>{
+ const task={id:1,title:'Entrega',project_id:1,status:'doing',priority:'high',assignee:'Ana',due_date:'',label_ids:[],jira:{issue_key:'ION-123'}};
+ const board={projects:[],labels:[],entries:[{task_id:1,jira_state:'pending'}]};
+ const match=()=>matchesTaskFilter(task,board,{...emptyTaskFilter,specialFilter:'pending_jira'},'Ana','2026-10-07');
+ assert.equal(match(),true);
+ board.entries[0].jira_state='failed';assert.equal(match(),true);
+ board.entries[0].jira_state='uncertain';assert.equal(match(),false);
+ board.entries[0].jira_state='sent';assert.equal(match(),false);
+ task.jira=null;board.entries[0].jira_state='pending';assert.equal(match(),false);
+});
+test('avisos de calendário excluem concluídas e verificam dependências',()=>{
+ const task={id:1,status:'todo',due_date:'2026-10-07',assignee:'Ana',dependency_ids:[4]};
+ const tasks=[task,{...task,id:2,assignee:' ana '},{...task,id:3},{...task,id:4,due_date:'2026-10-08'}];
+ assert.equal(planningWarnings(task,tasks).length,2);
+ assert.equal(planningWarnings({...task,status:'done'},tasks).length,0);
+ tasks[2].status='done';tasks[3].status='done';assert.equal(planningWarnings(task,tasks).length,0);
+});

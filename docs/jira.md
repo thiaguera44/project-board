@@ -1,0 +1,119 @@
+# Integração com Jira Cloud
+
+## Configuração e conta
+
+Em Integrações, expanda Configurar conexão no cartão Jira Cloud. Informe o site
+`https://ionsistemas.atlassian.net`, seu e-mail Atlassian e um token de API sem
+escopos, depois clique Testar e salvar conexão. Tokens com escopos e OAuth usam
+outro fluxo e não estão implementados. O envio real de horas foi confirmado pelo usuário.
+
+Credenciais ficam separadas do banco, protegidas pelo usuário do Windows (DPAPI).
+Não entram no backup nem no Git. Desconectar remove as credenciais locais e
+preserva os vínculos. Esta conexão é destinada ao uso pessoal interno.
+
+Em Responsável e conta Jira, escolha um responsável local padrão ou use seu
+perfil do board. Esse nome só preenche importações sem responsável no Jira.
+Os worklogs são sempre registrados pela conta Atlassian conectada.
+
+## Importação com revisão
+
+A organização usa projetos Jira, adaptando a seleção de quadros do Runrun.it.
+Busque o projeto por nome ou chave e clique Preparar prévia. É possível incluir
+concluídas, ver apenas novas ou alteradas, buscar na lista e selecionar tarefas.
+A consulta de importação percorre todas as páginas; não importa uma lista truncada.
+Consultas acima de 10.000 tarefas ou paginação repetida são recusadas.
+
+Novas tarefas recebem título, status, prazo, estimativa, responsável e prioridade.
+Nas existentes, selecione quais campos atualizar. Checklist, comentários,
+anexos, etiquetas, dependências e horas locais são preservados. A comparação
+usa a última versão importada para distinguir alterações locais de remotas.
+Alterações locais são preservadas por padrão. A opção Substituir alterações
+locais permite aplicar os campos selecionados após revisar as diferenças.
+
+Sem mapeamento, as categorias Jira são convertidas em A fazer, Fazendo e
+Concluído. Prioridades padrão 1–5 viram Crítica, Alta, Média, Baixa e Baixa;
+prioridades personalizadas usam Média. A estimativa original vira horas.
+Datas incompatíveis com recorrência não são aplicadas. Conclusões com dependências
+pendentes ou recorrência são deixadas para o fluxo local de conclusão.
+
+O projeto local é associado ao projeto Jira por site e chave. Reimportações
+atualizam a tarefa importada, preservando seu identificador. Arquivadas ou na
+lixeira precisam ser restauradas antes de reimportar. Cada importação/remoção
+cria um backup prévio em automatic_backups, mantendo as últimas dez cópias Jira.
+
+Remover importação move somente tarefas de origem importada para a lixeira.
+Horas e vínculos manuais são preservados. Projetos importados vazios também
+vão à lixeira; restaure o projeto antes das tarefas. Cronômetros ativos impedem
+a remoção. Restaurar uma tarefa recupera seu vínculo Jira.
+
+## Vínculos e busca
+
+Na edição de uma tarefa, expanda Jira. Informe diretamente uma chave como
+ION-123 ou abra Buscar uma tarefa no Jira, selecione o projeto e busque por
+nome ou chave. Resultados são paginados na tela; buscas remotas mostram até
+100 tarefas e pedem refinamento quando há mais resultados.
+
+Várias tarefas locais podem apontar para o mesmo item Jira. Kanban e tabela
+mostram identificação de importação ou vínculo manual. Vínculos também são
+registrados no histórico da tarefa. Desvincular não exclui dados remotos.
+
+## Horas
+
+Envie um registro, todas as horas da tarefa ou as pendentes na página Integrações.
+O painel global tem busca, filtro de situação, período e tentativa de falhas.
+Pode-se ativar o envio automático do novo registro ao finalizar um cronômetro;
+a opção começa desativada e não envia o histórico acumulado ao ser ligada.
+Registros manuais permanecem disponíveis para revisão e envio.
+
+São enviados segundos, data e observação como worklog da conta conectada.
+A estimativa restante é preservada. A data usa o fuso salvo; registros manuais
+com data são armazenados às 12:00 UTC pelo board. Runrun.it e Jira mantêm
+controles de envio independentes. O quadro inclui Horas pendentes no Jira nos filtros salvos.
+
+Envios confirmados não se repetem. Rejeições explícitas permitem tentar novamente.
+Falhas de rede ou respostas ambíguas aparecem como Conferir no Jira e bloqueiam
+repetição. Use Conferir envio no Jira: o app busca a referência única enviada no
+worklog e confirma somente uma correspondência exata. Registros antigos sem
+referência apresentam candidatos por duração, data e observação para revisão
+manual; sem confirmação o bloqueio permanece. Conferir não envia novas horas.
+Registros enviados
+ou incertos não podem ser editados localmente. Excluir horas locais não exclui
+o worklog remoto. O histórico da integração mantém as últimas cem operações.
+
+## Status
+
+Em Mapeamento e sincronização de status, escolha um projeto e os quatro destinos.
+Salve o mapeamento antes de sincronizar. A opção automática ao mudar o status
+local começa desativada. Também é possível sincronizar manualmente uma tarefa
+ou todas as vinculadas. O app consulta as transições disponíveis de cada item:
+workflows podem impedir um destino ou exigir campos adicionais. Nesses casos,
+o erro é exibido e a ação deve ser concluída no Jira. A alteração local é mantida.
+Tarefas locais que compartilham um item precisam estar no mesmo status para
+sincronizar, evitando que uma sobrescreva o status enviado pela outra.
+
+## Backup e validação
+
+Vínculos, origem, snapshots, projetos associados, preferências e histórico Jira
+entram no backup. Restaurar preserva o controle de envios já existente neste
+computador para evitar repetição. Restaurar não desfaz worklogs no Jira. Para
+migrar de computador, use um backup atualizado; cópias anteriores ao envio não
+conhecem as horas enviadas posteriormente.
+
+Os refinamentos foram verificados com API simulada e prévia local isolada.
+Permissões e workflows dos novos recursos ainda dependem do teste na conta real.
+
+## Documentação consultada
+
+- https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/
+- https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-worklogs/
+- https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/
+- https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-projects/
+- https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/
+
+## Central e revisão diária
+
+Sincronizações reúne o histórico local de Jira e Runrun.it. Revisão diária permite
+selecionar horas por data e enviá-las somente ao destino escolhido. Envios,
+importações e conferências executam em segundo plano, com fila e progresso.
+O painel de operações recentes pode ser expandido em qualquer tela.
+O histórico de jobs é local e não integra o backup de dados de trabalho.

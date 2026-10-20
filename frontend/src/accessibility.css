@@ -1,0 +1,61 @@
+.modal-shell { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:transparent; color:inherit; font:inherit; }
+.modal-shell::backdrop { background:transparent; }
+.modal-shell .modal-backdrop { z-index:auto; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible { outline:3px solid var(--theme-accent, #5272a8); outline-offset:3px; }
+.task-section-copy small, .task-section-count { font-size:11px; }
+.task-section-copy small { white-space:normal; line-height:1.5; }
+.preference-notice { position:fixed; bottom:12px; right:12px; padding:12px; background:#fff; color:#333; border:1px solid #ddd; border-radius:8px; z-index:100; }
+@media(prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:0.01ms!important; transition-duration:0.01ms!important; scroll-behavior:auto!important; } }
+
+.automatic-backup-panel { margin:18px 0; border:1px solid var(--line); border-radius:8px; padding:12px; }
+.automatic-backup-panel summary { cursor:pointer; font-weight:600; padding:4px 0; }
+.automatic-backup-panel p, .automatic-backup-panel small { line-height:1.5; }
+.backup-location { overflow-wrap:anywhere; }
+
+.task-history-item { border-bottom:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
+.task-history-item small { display:block; color:var(--muted); margin:5px 0; }
+.task-history-item p { margin:6px 0; line-height:1.5; }
+
+.saved-filters summary { cursor:pointer; font-weight:600; margin-bottom:12px; }
+.saved-filters input { width:100%; min-width:0; }
+.saved-filters small,.saved-filters p { display:block; line-height:1.5; margin:8px 0; }
+.saved-filter-shortcuts { display:grid; gap:6px; margin:12px 0; }
+.saved-filter-shortcuts button[aria-pressed="true"] { border-color:var(--accent); font-weight:600; }
+.saved-filter-actions { display:flex; gap:6px; margin-top:8px; }
+
+.calendar-date-button { border:0; background:transparent; padding:3px 6px; color:inherit; font-weight:600; }
+.calendar-warning { background:#f3d995; color:#634300; border-radius:50%; padding:1px 6px; font-weight:700; }
+.calendar-warning-copy { color:#956100; line-height:1.5; }
+.app[data-mode="dark"] .calendar-warning-copy { color:#e5bc68; }
+.calendar-planning-help { margin:12px 0; font-size:12px; }
+.calendar-planning-help summary { cursor:pointer; }
+.calendar-planning-help p { line-height:1.5; margin-top:8px; }
+.calendar-event[draggable="true"],.unscheduled-paged-task[draggable="true"] { cursor:grab; }
+
+.jira-settings { margin-bottom:20px; }
+.jira-settings p { margin:12px 0; line-height:1.5; }
+.jira-settings summary { cursor:pointer; margin:12px 0; }
+.jira-hour-list { max-height:300px; overflow:auto; margin:12px 0; }
+.jira-hour-list article { border-bottom:1px solid var(--line); padding:12px 0; overflow-wrap:anywhere; }
+.jira-hour-list article small { display:block; margin:6px 0; }
+.jira-management {display:grid;gap:16px;margin-bottom:24px}
+.jira-management-section>summary {font-weight:600;cursor:pointer;padding:6px 0}
+.jira-management-section[open]>summary {margin-bottom:16px}
+.jira-project-picker,.jira-status-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.jira-project-picker>button {justify-self:start}
+.jira-options {display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:16px 0}
+.jira-options label,.jira-review-row>label {display:flex;align-items:center;gap:8px}
+.jira-options input[type=checkbox],.jira-review-row input[type=checkbox] {width:auto;flex-shrink:0}
+.jira-review-row {border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;overflow-wrap:anywhere}
+.jira-review-row small {display:block;margin:6px 0}
+.jira-task-search {margin:16px 0}
+.jira-origin-badge {background:var(--theme-soft);color:inherit}
+.jira-origin-badge i {background:#1868db;color:white}
+.jira-conflict-choice {display:block;margin:12px 0}
+@media(max-width:650px){.jira-project-picker,.jira-status-grid {grid-template-columns:1fr}}
+
+.jira-management-section p {margin:12px 0;line-height:1.5}
+.jira-management-section>label {display:block;margin:12px 0}
+.sync-provider-cards {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.sync-provider-cards p {margin:12px 0;line-height:1.5}
+@media(max-width:650px){.sync-provider-cards {grid-template-columns:1fr}}

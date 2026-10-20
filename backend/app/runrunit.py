@@ -5,6 +5,10 @@ import base64
 import ctypes
 from ctypes import wintypes
 import json
+import hashlib
+from copy import deepcopy
+from threading import RLock
+from time import monotonic
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -62,9 +66,30 @@ class CredentialStore:
 
 
 class RunrunClient:
+    _cache = {}
+    _cache_lock = RLock()
+    CACHE_SECONDS = 120
     def __init__(self, app_key: str, user_token: str, opener=urlopen, base_url='https://runrun.it/api/v1.0'):
         self.base_url, self.opener = base_url.rstrip('/'), opener
         self.headers = {'App-Key': app_key, 'User-Token': user_token, 'Content-Type': 'application/json', 'Accept': 'application/json'}
+        self.cache_scope = hashlib.sha256(json.dumps([self.base_url, app_key, user_token]).encode()).hexdigest()
+
+    def _cached(self, key, fetch, refresh=False):
+        cache_key = (self.cache_scope, key)
+        with self._cache_lock:
+            cached = self._cache.get(cache_key)
+            if not refresh and cached and cached[0] > monotonic():
+                return deepcopy(cached[1])
+        result = fetch()
+        with self._cache_lock:
+            now = monotonic()
+            for old_key in list(self._cache):
+                if self._cache[old_key][0] <= now:
+                    del self._cache[old_key]
+            if len(self._cache) >= 128:
+                del self._cache[next(iter(self._cache))]
+            self._cache[cache_key] = (now + self.CACHE_SECONDS, deepcopy(result))
+        return result
     def _request(self, path: str, method='GET', body=None, query=None):
         url = self.base_url + path + (('?' + urlencode(query)) if query else '')
         request = Request(url, data=json.dumps(body).encode() if body is not None else None, headers=self.headers, method=method)
@@ -77,25 +102,31 @@ class RunrunClient:
             raise RunrunError(messages.get(exc.code, f'O Runrun.it retornou um erro ({exc.code}).')) from exc
         except (URLError, TimeoutError) as exc:
             raise RunrunError('Não foi possível conectar ao Runrun.it.') from exc
+        except (ValueError, UnicodeError) as exc:
+            raise RunrunError('O Runrun.it retornou uma resposta inválida. Tente novamente.') from exc
     def test(self): return self._request('/projects', query={'limit':1})
-    def boards(self):
+    def boards(self, refresh=False):
+        return self._cached('boards', self._discover_boards, refresh)
+    def _discover_boards(self):
         boards = {}
         for row in self._task_pages({}):
             board_id = row.get('board_id')
             if board_id:
                 boards[board_id] = {'id': board_id, 'name': row.get('board_name') or f'Quadro {board_id}'}
         return list(boards.values())
-    def projects(self): return self._request('/projects')
-    def users(self): return self._request('/users')
-    def stages(self, board_id: int): return self._request(f'/boards/{board_id}/stages')
+    def projects(self): return self._cached('projects', lambda: self._request('/projects'))
+    def users(self): return self._cached('users', lambda: self._request('/users'))
+    def stages(self, board_id: int): return self._cached(('stages', board_id), lambda: self._request(f'/boards/{board_id}/stages'))
     def _task_pages(self, filters):
         output=[]
         for page in range(1, 101):
             batch=self._request('/tasks', query={**filters,'page':page,'limit':100})
             rows=batch.get('tasks', batch) if isinstance(batch, dict) else batch
+            if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+                raise RunrunError('A lista de tarefas retornada pelo Runrun.it é inválida.')
             output.extend(rows)
-            if len(rows)<100: break
-        return output
+            if len(rows)<100: return output
+        raise RunrunError('A consulta ultrapassou 10.000 tarefas. Não foi usada uma lista incompleta. Consulte um quadro menor.')
     def tasks(self, board_id: int): return self._task_pages({'board_id':board_id})
     def add_manual_work(self, task_id: int, seconds: int, date_to_apply: str):
         return self._request('/manual_work_periods','POST',{'manual_work_period':{'task_id':task_id,'seconds':seconds,'date_to_apply':date_to_apply}})

@@ -1,3 +1,6 @@
+from app.models import ActiveTimer
+from app.models import Project
+from app.models import Task
 import asyncio
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -7,7 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app import main
+from app import main, database as db
 
 
 class TimerPauseTest(unittest.TestCase):
@@ -50,10 +53,10 @@ class TimerPauseTest(unittest.TestCase):
                 self.assertEqual(main.get_settings(), {'board_name': 'Quadro da equipe', 'theme': 'roxo', 'appearance': 'dark', 'notifications_enabled': True})
                 with Session(engine) as session:
                     session.add_all([
-                        main.Project(id=1, name='Projeto', description=''),
-                        main.Task(id=10, title='Antiga', project_id=1, status='todo', priority='medium',
+                        Project(id=1, name='Projeto', description=''),
+                        Task(id=10, title='Antiga', project_id=1, status='todo', priority='medium',
                                   assignee='Pessoa', due_date='', estimated_hours=0),
-                        main.Task(id=11, title='Paralela', project_id=1, status='todo', priority='medium',
+                        Task(id=11, title='Paralela', project_id=1, status='todo', priority='medium',
                                   assignee='Pessoa', due_date='', estimated_hours=0),
                     ])
                     session.commit()
@@ -63,7 +66,7 @@ class TimerPauseTest(unittest.TestCase):
                 self.assertIsNotNone(paused['paused_at'])
                 self.assertAlmostEqual(
                     main.timer_elapsed_seconds(
-                        main.ActiveTimer(**paused), datetime.now(timezone.utc) + timedelta(hours=1)
+                        ActiveTimer(**paused), datetime.now(timezone.utc) + timedelta(hours=1)
                     ),
                     paused['elapsed_seconds'],
                     delta=0.01,
@@ -81,7 +84,7 @@ class TimerPauseTest(unittest.TestCase):
                 self.assertEqual(duplicate.exception.status_code, 409)
 
                 with Session(engine) as session:
-                    timer = session.scalar(select(main.ActiveTimer).where(main.ActiveTimer.task_id == 10))
+                    timer = session.scalar(select(ActiveTimer).where(ActiveTimer.task_id == 10))
                     timer.started_at = (datetime.now(timezone.utc) - timedelta(seconds=30)).isoformat()
                     session.commit()
                 entry = main.stop_timer(10)
@@ -91,7 +94,7 @@ class TimerPauseTest(unittest.TestCase):
                 self.assertEqual(main.board()['active_timers'][0]['task_id'], 11)
 
         try:
-            with patch.object(main, 'engine', engine):
+            with patch.object(db, 'engine', engine):
                 asyncio.run(run())
         finally:
             engine.dispose()

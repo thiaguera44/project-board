@@ -1,3 +1,6 @@
+from app.schemas import ProjectInput, TaskInput
+from app.models import Project
+from app.models import Task
 import asyncio
 import base64
 from pathlib import Path
@@ -7,7 +10,7 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 
-from app import main
+from app import main, database as db
 
 
 class AttachmentsTest(unittest.TestCase):
@@ -16,11 +19,11 @@ class AttachmentsTest(unittest.TestCase):
         self.temp_path.mkdir(exist_ok=True)
         for path in self.temp_path.iterdir(): path.unlink()
         self.engine = create_engine('sqlite:///:memory:', connect_args={'check_same_thread': False})
-        self.engine_patch = patch.object(main, 'engine', self.engine); self.engine_patch.start()
-        self.dir_patch = patch.object(main, 'attachments_dir', self.temp_path); self.dir_patch.start()
+        self.engine_patch = patch.object(db, 'engine', self.engine); self.engine_patch.start()
+        self.dir_patch = patch.object(db, 'attachments_dir', self.temp_path); self.dir_patch.start()
         self.lifespan = main.lifespan(main.app); asyncio.run(self.lifespan.__aenter__())
-        project = main.create_project(main.ProjectInput(name='Projeto'))
-        self.task = main.create_task(main.TaskInput(title='Tarefa', project_id=project['id'], assignee='Ana'))
+        project = main.create_project(ProjectInput(name='Projeto'))
+        self.task = main.create_task(TaskInput(title='Tarefa', project_id=project['id'], assignee='Ana'))
 
     def tearDown(self):
         asyncio.run(self.lifespan.__aexit__(None, None, None)); self.dir_patch.stop(); self.engine_patch.stop(); self.engine.dispose()
@@ -37,13 +40,13 @@ class AttachmentsTest(unittest.TestCase):
         main.delete_attachment(attachment['id'])
         self.assertFalse((self.temp_path / attachment['stored_name']).exists())
 
-    def test_limits_and_task_deletion_remove_file(self):
+    def test_limits_and_task_deletion_preserve_file_in_trash(self):
         with self.assertRaises(HTTPException):
             main.create_attachment(999, main.AttachmentInput(original_name='x.txt', content_base64='eA=='))
         attachment = main.create_attachment(self.task['id'], main.AttachmentInput(original_name='x.txt', content_base64='eA=='))
         main.delete_task(self.task['id'])
         self.assertEqual(main.board()['attachments'], [])
-        self.assertFalse((self.temp_path / attachment['stored_name']).exists())
+        self.assertTrue((self.temp_path / attachment['stored_name']).exists())
 
     def test_attachment_is_preserved_by_backup(self):
         attachment = main.create_attachment(self.task['id'], main.AttachmentInput(original_name='imagem.png', content_base64=base64.b64encode(b'png-data').decode()))

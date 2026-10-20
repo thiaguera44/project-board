@@ -1,3 +1,6 @@
+from app.schemas import ProjectInput, TaskInput
+from app.models import Project
+from app.models import Task
 import asyncio
 import unittest
 from datetime import date
@@ -6,17 +9,17 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 
-from app import main
+from app import main, database as db
 
 
 class LabelsTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:', connect_args={'check_same_thread': False})
-        self.engine_patch = patch.object(main, 'engine', self.engine)
+        self.engine_patch = patch.object(db, 'engine', self.engine)
         self.engine_patch.start()
         self.lifespan = main.lifespan(main.app)
         asyncio.run(self.lifespan.__aenter__())
-        self.project = main.create_project(main.ProjectInput(name='Aplicativo'))
+        self.project = main.create_project(ProjectInput(name='Aplicativo'))
 
     def tearDown(self):
         asyncio.run(self.lifespan.__aexit__(None, None, None))
@@ -24,7 +27,7 @@ class LabelsTest(unittest.TestCase):
         self.engine.dispose()
 
     def task_input(self, label_ids, status='todo'):
-        return main.TaskInput(
+        return TaskInput(
             title='Preparar entrega', project_id=self.project['id'], status=status,
             priority='high', assignee='Ana', due_date=date(2026, 10, 1),
             recurrence='weekly', label_ids=label_ids,

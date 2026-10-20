@@ -1,3 +1,9 @@
+from app.schemas import EntryInput
+from app.models import Entry, ActiveTimer
+from app.schemas import ProjectInput, TaskInput
+from app.models import History
+from app.models import Project
+from app.models import Task
 import asyncio
 import unittest
 from datetime import datetime, timezone
@@ -7,13 +13,13 @@ from fastapi import HTTPException
 from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
-from app import main
+from app import main, database as db
 
 
 class DeletionFlowsTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:', connect_args={'check_same_thread': False})
-        self.engine_patch = patch.object(main, 'engine', self.engine)
+        self.engine_patch = patch.object(db, 'engine', self.engine)
         self.engine_patch.start()
         self.lifespan = main.lifespan(main.app)
         asyncio.run(self.lifespan.__aenter__())
@@ -29,8 +35,8 @@ class DeletionFlowsTest(unittest.TestCase):
         self.assertEqual(raised.exception.status_code, status_code)
 
     def create_project_and_task(self):
-        project = main.create_project(main.ProjectInput(name='Projeto protegido'))
-        task = main.create_task(main.TaskInput(
+        project = main.create_project(ProjectInput(name='Projeto protegido'))
+        task = main.create_task(TaskInput(
             title='Tarefa vinculada',
             project_id=project['id'],
             assignee='Pessoa',
@@ -42,14 +48,14 @@ class DeletionFlowsTest(unittest.TestCase):
 
         self.assert_http_error(409, lambda: main.delete_project(project['id']))
         with Session(self.engine) as session:
-            self.assertIsNotNone(session.get(main.Project, project['id']))
-            self.assertIsNotNone(session.get(main.Task, task['id']))
+            self.assertIsNotNone(session.get(Project, project['id']))
+            self.assertIsNotNone(session.get(Task, task['id']))
 
         self.assertEqual(main.delete_task(task['id']), {'ok': True})
         self.assertEqual(main.delete_project(project['id']), {'ok': True})
         with Session(self.engine) as session:
-            self.assertIsNone(session.get(main.Project, project['id']))
-            self.assertIsNone(session.get(main.Task, task['id']))
+            self.assertIsNone(session.get(Project, project['id']))
+            self.assertIsNone(session.get(Task, task['id']))
 
     def test_task_with_active_timer_is_protected(self):
         _, task = self.create_project_and_task()
@@ -57,9 +63,9 @@ class DeletionFlowsTest(unittest.TestCase):
 
         self.assert_http_error(409, lambda: main.delete_task(task['id']))
         with Session(self.engine) as session:
-            self.assertIsNotNone(session.get(main.Task, task['id']))
+            self.assertIsNotNone(session.get(Task, task['id']))
             self.assertIsNotNone(session.scalar(
-                select(main.ActiveTimer).where(main.ActiveTimer.task_id == task['id'])
+                select(ActiveTimer).where(ActiveTimer.task_id == task['id'])
             ))
 
         main.discard_timer(task['id'])
@@ -115,9 +121,9 @@ class DeletionFlowsTest(unittest.TestCase):
 
     def test_deleting_task_preserves_entries_and_history(self):
         project, task = self.create_project_and_task()
-        main.create_entry(main.EntryInput(task_id=task['id'], hours=1.5, note='Trabalho feito'))
+        main.create_entry(EntryInput(task_id=task['id'], hours=1.5, note='Trabalho feito'))
         with Session(self.engine) as session:
-            session.add(main.History(
+            session.add(History(
                 task_title=task['title'],
                 old_status='todo',
                 new_status='doing',
@@ -127,9 +133,9 @@ class DeletionFlowsTest(unittest.TestCase):
 
         main.delete_task(task['id'])
         with Session(self.engine) as session:
-            self.assertEqual(session.scalar(select(func.count()).select_from(main.Entry)), 1)
-            self.assertEqual(session.scalar(select(func.count()).select_from(main.History)), 1)
-            self.assertIsNone(session.get(main.Task, task['id']))
+            self.assertEqual(session.scalar(select(func.count()).select_from(Entry)), 1)
+            self.assertEqual(session.scalar(select(func.count()).select_from(History)), 1)
+            self.assertIsNone(session.get(Task, task['id']))
 
         self.assertEqual(main.delete_project(project['id']), {'ok': True})
 

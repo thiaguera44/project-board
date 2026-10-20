@@ -1,0 +1,47 @@
+import unittest
+from sqlalchemy import create_engine
+from unittest.mock import patch
+from pydantic import ValidationError
+from app import database, migrations
+from app.routers.workspace import get_preferences, update_preferences
+from app.schemas import InterfacePreferencesInput
+
+
+class PreferencesTests(unittest.TestCase):
+    def test_layout_choices_are_persisted_and_old_preferences_get_defaults(self):
+        saved=InterfacePreferencesInput(navGroups={'Trabalho':False},favorites=['Tarefas'],cardFields={'due':False},cardMode='compact',density='compact',dashboardHidden=['Atrasadas'],dashboardOrder=['Concluídas','Projetos ativos'])
+        update_preferences(saved)
+        migrations.migrate(self.engine)
+        self.assertEqual(get_preferences(),saved)
+        self.assertEqual(InterfacePreferencesInput(page='Tarefas').density,'comfortable')
+        for values in ({'cardMode':'other'},{'density':'other'},{'favorites':['x']*15}):
+            with self.assertRaises(ValidationError):InterfacePreferencesInput(**values)
+    def setUp(self):
+        self.engine = create_engine('sqlite:///:memory:')
+        migrations.migrate(self.engine)
+        self.patch = patch.object(database, 'engine', self.engine)
+        self.patch.start()
+
+    def tearDown(self):
+        self.patch.stop()
+        self.engine.dispose()
+
+    def test_defaults_and_saved_preferences_survive_startup(self):
+        self.assertEqual(get_preferences().page, 'Dashboard')
+        saved = InterfacePreferencesInput(page='Tarefas', collapsed=True, project='7', calendarView='week', sections={'Checklist': False})
+        update_preferences(saved)
+        migrations.migrate(self.engine)
+        self.assertEqual(get_preferences(), saved)
+
+    def test_invalid_preferences_are_rejected(self):
+        for data in ({'page': 'Unknown'}, {'calendarView': 'day'}, {'query': 'x' * 201}, {'sections': {str(n): True for n in range(31)}}):
+            with self.subTest(data=data), self.assertRaises(ValidationError):
+                InterfacePreferencesInput(**data)
+
+    def test_saved_filters_persist_with_conditions(self):
+        saved=InterfacePreferencesInput(savedFilters=[{'id':'a','name':'Atrasadas','specialFilter':'overdue','priority':'high'}])
+        update_preferences(saved)
+        migrations.migrate(self.engine)
+        self.assertEqual(get_preferences().savedFilters,saved.savedFilters)
+        with self.assertRaises(ValidationError):
+            InterfacePreferencesInput(savedFilters=[{'id':'a','name':'Teste','specialFilter':'invalid'}])

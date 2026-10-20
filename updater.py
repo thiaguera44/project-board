@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-APP_VERSION = '1.1.0'
+APP_VERSION = '1.2.0'
 REPOSITORY = 'thiaguera44/project-board'
 LATEST_RELEASE_URL = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
 

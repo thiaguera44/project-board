@@ -1,3 +1,9 @@
+from app.schemas import ProjectInput, TaskInput
+from app.models import Project
+from app.models import Task
+from app.runrunit import RunrunError
+from sqlalchemy import select
+from app.routers import runrun as runrun_routes
 import asyncio
 import unittest
 from datetime import datetime, timezone
@@ -6,7 +12,7 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app import main
+from app import main, database as db
 from app.models import ActiveTimer, Entry
 
 
@@ -23,7 +29,7 @@ class FakeRunrunClient:
     def add_manual_work(self, task_id, seconds, date_to_apply):
         if self.fail_next:
             self.fail_next=False
-            raise main.RunrunError('Falha temporária')
+            raise RunrunError('Falha temporária')
         self.sent.append((task_id,seconds,date_to_apply))
         return {'id': 800 + len(self.sent)}
     def move_task(self, task_id, board_stage_id):
@@ -33,11 +39,12 @@ class FakeRunrunClient:
 class RunrunIntegrationTest(unittest.TestCase):
     def setUp(self):
         self.engine=create_engine('sqlite:///:memory:',connect_args={'check_same_thread':False})
-        self.engine_patch=patch.object(main,'engine',self.engine);self.engine_patch.start()
+        self.engine_patch=patch.object(db,'engine',self.engine);self.engine_patch.start()
+        self.queue_patch=patch('app.sync_jobs.pool.submit',side_effect=lambda function,*args:function(*args));self.queue_patch.start()
         self.lifespan=main.lifespan(main.app);asyncio.run(self.lifespan.__aenter__())
-        self.client=FakeRunrunClient();self.client_patch=patch.object(main,'runrun_client',return_value=self.client);self.client_patch.start()
+        self.client=FakeRunrunClient();self.client_patch=patch.object(runrun_routes,'runrun_client',return_value=self.client);self.client_patch.start()
     def tearDown(self):
-        self.client_patch.stop();asyncio.run(self.lifespan.__aexit__(None,None,None));self.engine_patch.stop();self.engine.dispose()
+        self.queue_patch.stop();self.client_patch.stop();asyncio.run(self.lifespan.__aexit__(None,None,None));self.engine_patch.stop();self.engine.dispose()
 
     def test_import_is_repeatable_and_hours_are_sent_once(self):
         payload=main.RunrunImportInput(board_id=7,board_name='Operações')
@@ -76,7 +83,7 @@ class RunrunIntegrationTest(unittest.TestCase):
     def test_reimport_compares_and_updates_only_selected_fields(self):
         main.import_runrun_board(main.RunrunImportInput(board_id=7,board_name='Operações',task_ids=[101]))
         task=main.board()['tasks'][0]
-        main.update_task(task['id'],main.TaskInput(title='Título local',project_id=task['project_id'],status='todo',priority='low',assignee='Pessoa local'))
+        main.update_task(task['id'],TaskInput(title='Título local',project_id=task['project_id'],status='todo',priority='low',assignee='Pessoa local'))
         preview=main.preview_runrun_board(main.RunrunPreviewInput(board_id=7,include_completed=True))
         remote=next(row for row in preview['tasks'] if row['id']==101)
         self.assertTrue({'title','status','assignee','priority'}.issubset(set(remote['changes'])))
@@ -90,16 +97,16 @@ class RunrunIntegrationTest(unittest.TestCase):
         unchanged=main.preview_runrun_board(main.RunrunPreviewInput(board_id=7,include_completed=True,incremental=True))
         self.assertEqual((unchanged['scanned'],unchanged['total']),(2,0))
         task=main.board()['tasks'][0]
-        main.update_task(task['id'],main.TaskInput(title='Alterada localmente',project_id=task['project_id'],status=task['status'],priority=task['priority'],assignee=task['assignee'],due_date=task['due_date'] or None,estimated_hours=task['estimated_hours']))
+        main.update_task(task['id'],TaskInput(title='Alterada localmente',project_id=task['project_id'],status=task['status'],priority=task['priority'],assignee=task['assignee'],due_date=task['due_date'] or None,estimated_hours=task['estimated_hours']))
         changed=main.preview_runrun_board(main.RunrunPreviewInput(board_id=7,include_completed=True,incremental=True))
         self.assertEqual(changed['total'],1)
         self.assertEqual(changed['tasks'][0]['changes'],['title'])
         self.assertIsNotNone(main.runrun_status()['last_sync_at'])
 
     def test_local_task_can_be_linked_synced_and_unlinked(self):
-        project=main.create_project(main.ProjectInput(name='Projeto local'))
-        task=main.create_task(main.TaskInput(title='Tarefa criada aqui',project_id=project['id'],assignee='Ana'))
-        other=main.create_task(main.TaskInput(title='Outra tarefa',project_id=project['id'],assignee='Ana'))
+        project=main.create_project(ProjectInput(name='Projeto local'))
+        task=main.create_task(TaskInput(title='Tarefa criada aqui',project_id=project['id'],assignee='Ana'))
+        other=main.create_task(TaskInput(title='Outra tarefa',project_id=project['id'],assignee='Ana'))
         main.create_entry(main.EntryInput(task_id=task['id'],hours=2,note='Trabalho anterior'))
         linked=main.link_runrun_task(main.RunrunLinkInput(task_id=task['id'],board_id=7,board_name='Operações',runrunit_task_id=101))
         self.assertEqual(linked['task']['runrunit_task_title'],'Preparar entrega')
@@ -119,8 +126,8 @@ class RunrunIntegrationTest(unittest.TestCase):
         self.assertEqual(len(main.board()['entries']),1)
 
     def test_import_creates_separate_task_when_remote_is_only_linked(self):
-        project=main.create_project(main.ProjectInput(name='Projeto local'))
-        local=main.create_task(main.TaskInput(title='Tarefa local',project_id=project['id'],assignee='Ana'))
+        project=main.create_project(ProjectInput(name='Projeto local'))
+        local=main.create_task(TaskInput(title='Tarefa local',project_id=project['id'],assignee='Ana'))
         main.link_runrun_task(main.RunrunLinkInput(task_id=local['id'],board_id=7,board_name='Operações',runrunit_task_id=101))
         result=main.import_runrun_board(main.RunrunImportInput(board_id=7,board_name='Operações',task_ids=[101]))
         self.assertEqual(result['tasks_created'],1)
@@ -148,7 +155,7 @@ class RunrunIntegrationTest(unittest.TestCase):
         saved=main.save_runrun_status_mapping(7,main.RunrunStatusMappingInput(enabled=True,todo_stage_id=9,doing_stage_id=9,waiting_stage_id=9,done_stage_id=9))
         self.assertTrue(saved['enabled'])
         task=main.board()['tasks'][0]
-        updated=main.update_task(task['id'],main.TaskInput(title=task['title'],project_id=task['project_id'],status='done',priority=task['priority'],assignee=task['assignee']))
+        updated=main.update_task(task['id'],TaskInput(title=task['title'],project_id=task['project_id'],status='done',priority=task['priority'],assignee=task['assignee']))
         self.assertEqual(self.client.moved,[(101,9)])
         self.assertEqual(updated['runrunit_last_synced_status'],'done')
         self.assertEqual(main.runrun_status()['pending_statuses'],0)
@@ -165,7 +172,7 @@ class RunrunIntegrationTest(unittest.TestCase):
         main.save_runrun_automation(main.RunrunAutomationInput(auto_sync_hours=True))
         main.start_timer(main.TimerInput(task_id=task['id']))
         with Session(self.engine) as session:
-            timer=session.scalar(main.select(ActiveTimer));timer.elapsed_seconds=3600;timer.paused_at=datetime.now(timezone.utc).isoformat();session.commit()
+            timer=session.scalar(select(ActiveTimer));timer.elapsed_seconds=3600;timer.paused_at=datetime.now(timezone.utc).isoformat();session.commit()
         entry=main.stop_timer(task['id'])
         self.assertIsNotNone(entry['runrunit_synced_at'])
         self.assertEqual(self.client.sent[0][:2],(101,3600))
@@ -173,7 +180,7 @@ class RunrunIntegrationTest(unittest.TestCase):
     def test_preview_identifies_local_and_remote_conflict(self):
         main.import_runrun_board(main.RunrunImportInput(board_id=7,board_name='Operações',task_ids=[101]))
         task=main.board()['tasks'][0]
-        main.update_task(task['id'],main.TaskInput(title='Título local',project_id=task['project_id'],status=task['status'],priority=task['priority'],assignee=task['assignee'],due_date=task['due_date'],estimated_hours=task['estimated_hours']))
+        main.update_task(task['id'],TaskInput(title='Título local',project_id=task['project_id'],status=task['status'],priority=task['priority'],assignee=task['assignee'],due_date=task['due_date'],estimated_hours=task['estimated_hours']))
         self.client.task_title='Título remoto'
         preview=main.preview_runrun_board(main.RunrunPreviewInput(board_id=7,include_completed=True))
         self.assertIn('title',preview['tasks'][0]['conflicts'])

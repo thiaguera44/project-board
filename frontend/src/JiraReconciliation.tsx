@@ -1,0 +1,9 @@
+import { useState } from 'react';
+import { apiRequest } from './api';
+import { formatDuration } from './duration';
+type Candidate={id:string;seconds:number;started:string;author:string;note:string};
+export default function JiraReconciliation({entryId,onChanged}:{entryId:number;onChanged:()=>Promise<void>}){
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState(''),[candidates,setCandidates]=useState<Candidate[]>([]);
+ async function check(id?:string){if(id&&!confirm(`Você conferiu no Jira que o worklog ${id} corresponde a este registro local? A ação apenas confirma o vínculo e não envia horas.`))return;setBusy(true);setError('');try{const result=await apiRequest(`/integrations/jira/entries/${entryId}/${id?'confirm':'check'}`,'POST',id?{worklog_id:id}:undefined);setMessage(result.message);setCandidates(result.candidates);await onChanged()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ return <div className="jira-reconciliation"><button type="button" disabled={busy} onClick={()=>void check()}>{busy?'Conferindo…':'Conferir envio no Jira'}</button>{message&&<p role="status">{message}</p>}{candidates.length>0&&<details open><summary>Registros semelhantes para conferir ({candidates.length})</summary><p>Sem identificação única, a semelhança não confirma o envio. Confira o registro no Jira antes de escolher.</p>{candidates.map(row=><article className="jira-review-row" key={row.id}><strong>Worklog {row.id} · {formatDuration(row.seconds/3600)}</strong><p>{new Date(row.started).toLocaleString('pt-BR')} · {row.author}</p><small>{row.note}</small><button type="button" disabled={busy} onClick={()=>void check(row.id)}>Conferi: este registro corresponde</button></article>)}</details>}{error&&<p role="alert" className="error">{error}</p>}</div>;
+}

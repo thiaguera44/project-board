@@ -1,0 +1,10 @@
+import type { Dispatch, SetStateAction } from 'react';
+import { FolderKanban, ArrowUpRight, Archive, ArchiveRestore, Pencil, Trash2, Plus, ListTodo } from 'lucide-react';
+import { priorities } from './boardConfig';
+import type { Board } from './types';
+import type { EditorState } from './WorkspaceEditorModal';
+
+type Props={board:Board;query:string;setProject:Dispatch<SetStateAction<string>>;setPage:Dispatch<SetStateAction<string>>;setModal:Dispatch<SetStateAction<EditorState|null>>;mutate:(path:string,method:string,body?:unknown)=>Promise<void>};
+export default function ProjectsPage({board,query,setProject,setPage,setModal,mutate}:Props){
+ return <div className="project-grid">{board.projects.filter(p=>p.name.toLowerCase().includes(query.toLowerCase())).map(p=><section className="panel project-card" key={p.id}><FolderKanban size={24}/><h2>{p.name}</h2><p>{p.description||'Sem descrição'}</p><small>{board.tasks.filter(t=>t.project_id===p.id).length} tarefas</small><div className="project-actions"><button onClick={()=>{setProject(String(p.id));setPage('Quadro Kanban')}}>Abrir quadro <ArrowUpRight size={14}/></button><button aria-label={'Arquivar '+p.name} title="Arquivar projeto" onClick={()=>{if(confirm('Arquivar este projeto e ocultar suas tarefas das telas principais?'))void mutate('/projects/'+p.id+'/archive','POST')}}><Archive size={15}/></button><button aria-label={'Editar '+p.name} onClick={()=>setModal({kind:'project',project:p})}><Pencil size={15}/></button><button aria-label={'Excluir '+p.name} onClick={()=>{if(confirm('Mover este projeto para a lixeira? Você poderá recuperá-lo depois.'))void mutate('/projects/'+p.id,'DELETE')}}><Trash2 size={15}/></button></div></section>)}{!board.projects.length&&<section className="panel empty"><FolderKanban size={30}/><h3>Seu próximo projeto começa aqui</h3><p>Crie um projeto para organizar suas primeiras tarefas.</p><button className="primary" onClick={()=>setModal({kind:'project'})}><Plus size={16}/> Criar primeiro projeto</button></section>}</div>;
+}

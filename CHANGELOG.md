@@ -2,7 +2,33 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
-## [Não publicado]
+## [1.2.0] — preparada em 2026-10-07, aguardando validação
+
+### Adicionado
+
+- Navegação agrupada e favoritos, cartões e Dashboard personalizáveis.
+- Densidade compacta/confortável, filtros em janela, confirmações discretas e cabeçalho de sincronizações.
+- Revisão visual e adaptação para janelas menores nos modos claro e escuro.
+
+- Integração Jira Cloud com vínculos, importação revisável, conflitos, horas, status e histórico.
+- Conferência de horas Jira com referência única e revisão de registros antigos.
+- Central de sincronizações Jira e Runrun.it, com filtros de pendências e falhas.
+- Fila de operações em segundo plano, progresso e resultados individuais, sem repetição automática após interrupção.
+- Revisão diária de horas com escolha da data e envio seletivo por integração.
+- Edição lateral de tarefas com janelas de detalhes.
+- Kanban e tabela com listas progressivas: Mais tarefas e Mostrar menos.
+- Lixeira recuperável, backup automático, histórico detalhado, filtros salvos e calendário interativo.
+- Testes automatizados da interface, além dos cenários de backend e regras frontend.
+
+### Alterado
+
+- Estrutura do backend e das telas dividida em módulos menores.
+- Envio de horas na fila preserva a seleção e confere alterações no destino antes de começar.
+
+Publicação ainda pendente de teste dos novos fluxos nas contas reais.
+
+## Alterações anteriores
+
 
 ### Adicionado
 

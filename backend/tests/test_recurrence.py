@@ -1,3 +1,7 @@
+from app.schemas import ProjectInput, TaskInput
+from app.models import Project
+from app.models import Task
+from app.task_rules import next_recurrence_date
 import asyncio
 import unittest
 from datetime import date
@@ -6,17 +10,17 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 
-from app import main
+from app import main, database as db
 
 
 class RecurringTasksTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:', connect_args={'check_same_thread': False})
-        self.engine_patch = patch.object(main, 'engine', self.engine)
+        self.engine_patch = patch.object(db, 'engine', self.engine)
         self.engine_patch.start()
         self.lifespan = main.lifespan(main.app)
         asyncio.run(self.lifespan.__aenter__())
-        self.project = main.create_project(main.ProjectInput(name='Rotinas'))
+        self.project = main.create_project(ProjectInput(name='Rotinas'))
 
     def tearDown(self):
         asyncio.run(self.lifespan.__aexit__(None, None, None))
@@ -30,7 +34,7 @@ class RecurringTasksTest(unittest.TestCase):
             'estimated_hours': 1, 'recurrence': 'weekly', 'recurrence_end': None,
         }
         values.update(changes)
-        return main.TaskInput(**values)
+        return TaskInput(**values)
 
     def test_completing_recurring_task_creates_next_occurrence_and_checklist(self):
         task = main.create_task(self.task_input())
@@ -64,7 +68,7 @@ class RecurringTasksTest(unittest.TestCase):
         with self.assertRaises(HTTPException) as raised:
             main.create_task(self.task_input(due_date=None))
         self.assertEqual(raised.exception.status_code, 422)
-        self.assertEqual(main.next_recurrence_date(date(2026, 1, 31), 'monthly'), date(2026, 2, 28))
+        self.assertEqual(next_recurrence_date(date(2026, 1, 31), 'monthly'), date(2026, 2, 28))
 
 
 class RecurrenceMigrationTest(unittest.TestCase):
@@ -73,7 +77,7 @@ class RecurrenceMigrationTest(unittest.TestCase):
         with engine.begin() as connection:
             connection.exec_driver_sql('CREATE TABLE tasks (id INTEGER PRIMARY KEY, title VARCHAR NOT NULL, project_id INTEGER NOT NULL, status VARCHAR NOT NULL, priority VARCHAR NOT NULL, assignee VARCHAR NOT NULL, due_date VARCHAR NOT NULL, estimated_hours FLOAT NOT NULL, is_archived BOOLEAN NOT NULL DEFAULT 0)')
             connection.exec_driver_sql("INSERT INTO tasks (id,title,project_id,status,priority,assignee,due_date,estimated_hours,is_archived) VALUES (1,'Existente',1,'todo','medium','Ana','',0,0)")
-        with patch.object(main, 'engine', engine):
+        with patch.object(db, 'engine', engine):
             lifespan = main.lifespan(main.app)
             asyncio.run(lifespan.__aenter__())
             try:

@@ -1,8 +1,64 @@
 """Validation contracts used by the API and backup format."""
 
 from datetime import date
-from typing import Literal
-from pydantic import BaseModel, Field
+from typing import Literal, get_args
+from pydantic import BaseModel, Field, model_validator, field_validator
+
+
+class AutomaticBackupInput(BaseModel):
+    enabled: bool = False
+    interval_hours: Literal[1,6,12,24,168] = 24
+    retention: int = Field(default=7,ge=1,le=30)
+    directory: str = Field(default='',max_length=500)
+
+
+class TaskFilterInput(BaseModel):
+    query: str = Field(default='',max_length=200)
+    project: str = Field(default='',max_length=20)
+    priority: Literal['','low','medium','high','critical'] = ''
+    status: Literal['','todo','doing','waiting','done'] = ''
+    labelFilter: str = Field(default='',max_length=20)
+    assigneeFilter: str = Field(default='',max_length=80)
+    specialFilter: Literal['','mine','overdue','pending_runrun','pending_jira'] = ''
+
+class SavedFilterInput(TaskFilterInput):
+    id: str = Field(min_length=1,max_length=80)
+    name: str = Field(min_length=1,max_length=60,pattern=r'.*\S.*')
+
+class InterfacePreferencesInput(BaseModel):
+    navGroups: dict[Literal['Trabalho','Acompanhamento','Configurações'],bool] = Field(default_factory=dict,max_length=3)
+    favorites: list[str] = Field(default_factory=list,max_length=14)
+    cardFields: dict[Literal['assignee','due','estimate','labels','integrations','checklist','comments'],bool] = Field(default_factory=dict,max_length=7)
+    cardMode: Literal['compact','detailed'] = 'detailed'
+    density: Literal['compact','comfortable'] = 'comfortable'
+    dashboardHidden: list[str] = Field(default_factory=list,max_length=9)
+    dashboardOrder: list[str] = Field(default_factory=list,max_length=9)
+
+    @field_validator('favorites')
+    @classmethod
+    def valid_favorites(cls,values):
+        if len(values)!=len(set(values)) or any(value not in get_args(cls.model_fields['page'].annotation) for value in values):raise ValueError('Favoritos inválidos.')
+        return values
+
+    @field_validator('dashboardHidden','dashboardOrder')
+    @classmethod
+    def valid_dashboard(cls,values):
+        allowed={'Projetos ativos','Concluídas','Em andamento','Em aguardo','Horas registradas','Atrasadas','Tarefas por prioridade','Horas por projeto','Progresso do trabalho'}
+        if len(values)!=len(set(values)) or any(value not in allowed for value in values):raise ValueError('Painéis inválidos.')
+        return values
+
+    page: Literal['Dashboard', 'Projetos', 'Quadro Kanban', 'Calendário', 'Tarefas', 'Etiquetas', 'Horas registradas', 'Relatórios', 'Histórico', 'Arquivados', 'Lixeira', 'Integrações', 'Sincronizações', 'Revisão diária'] = 'Dashboard'
+    collapsed: bool = False
+    query: str = Field(default='', max_length=200)
+    project: str = Field(default='', max_length=20)
+    priority: Literal['', 'low', 'medium', 'high', 'critical'] = ''
+    status: Literal['', 'todo', 'doing', 'waiting', 'done'] = ''
+    labelFilter: str = Field(default='', max_length=20)
+    assigneeFilter: str = Field(default='',max_length=80)
+    specialFilter: Literal['','mine','overdue','pending_runrun','pending_jira'] = ''
+    savedFilters: list[SavedFilterInput] = Field(default_factory=list,max_length=30)
+    calendarView: Literal['month', 'week'] = 'month'
+    sections: dict[str, bool] = Field(default_factory=dict, max_length=30)
 
 
 class ProfileInput(BaseModel):
@@ -15,6 +71,8 @@ class SettingsInput(BaseModel):
     notifications_enabled: bool = True
 
 class TimerInput(BaseModel): task_id: int
+class TaskDeadlineInput(BaseModel):
+    due_date: date | None = None
 class ProjectInput(BaseModel):
     name: str = Field(min_length=1, max_length=120, pattern=r'.*\S.*')
     description: str = Field(default='', max_length=2000)
@@ -95,9 +153,122 @@ class BackupHistory(BaseModel):
     id: int = Field(gt=0); task_title: str = Field(min_length=1,max_length=200); old_status: Literal['todo','doing','waiting','done']; new_status: Literal['todo','doing','waiting','done']; created_at: str
 class BackupTimer(BaseModel):
     id: int = Field(gt=0); task_id: int = Field(gt=0); started_at: str; elapsed_seconds: float = Field(ge=0); paused_at: str | None = None
+
+class TrashSnapshot(BaseModel):
+    task: BackupTask | None = None
+    project: BackupProject | None = None
+    checklist_items: list[BackupChecklistItem] = []
+    comments: list[BackupComment] = []
+    attachments: list[BackupAttachment] = []
+    task_labels: list[BackupTaskLabel] = []
+    task_dependencies: list[BackupTaskDependency] = []
+
+class BackupTrashItem(BaseModel):
+    id: int = Field(gt=0)
+    kind: Literal['task','project']
+    original_id: int = Field(gt=0)
+    title: str = Field(min_length=1,max_length=200)
+    deleted_at: str
+    snapshot: TrashSnapshot
+
+    @model_validator(mode='after')
+    def valid_snapshot(self):
+        row = getattr(self.snapshot,self.kind)
+        other = self.snapshot.project if self.kind=='task' else self.snapshot.task
+        if row is None or row.id != self.original_id or other is not None:
+            raise ValueError('Identificador do item da lixeira inválido.')
+        children = self.snapshot.checklist_items + self.snapshot.comments + self.snapshot.attachments + self.snapshot.task_labels
+        if self.kind=='project' and (children or self.snapshot.task_dependencies):
+            raise ValueError('Conteúdo da lixeira inválido para projeto.')
+        if any(child.task_id != self.original_id for child in children):
+            raise ValueError('Vínculo do item da lixeira inválido.')
+        if any(self.original_id not in (link.task_id,link.depends_on_id) or link.task_id==link.depends_on_id for link in self.snapshot.task_dependencies):
+            raise ValueError('Dependência da lixeira inválida.')
+        if len({link.label_id for link in self.snapshot.task_labels}) != len(self.snapshot.task_labels):
+            raise ValueError('Etiquetas duplicadas na lixeira.')
+        return self
+class BackupTaskActivity(BaseModel):
+    id: int = Field(gt=0)
+    task_id: int = Field(gt=0)
+    task_title: str
+    actor: str
+    action: str
+    changes: str
+    created_at: str
+
+    @model_validator(mode='after')
+    def valid_changes(self):
+        import json
+        try:
+            changes=json.loads(self.changes)
+        except (ValueError, TypeError):
+            raise ValueError('Histórico de alterações inválido.')
+        if not isinstance(changes,list) or any(not isinstance(item,dict) or
+                not isinstance(item.get('field'),str) or not {'old','new'} <= item.keys()
+                for item in changes):
+            raise ValueError('Histórico de alterações inválido.')
+        return self
+
+class BackupJiraLink(BaseModel):
+    task_id:int=Field(gt=0)
+    site:str
+    issue_key:str=Field(pattern=r'^[A-Z][A-Z0-9_]*-\d+$')
+    summary:str
+    origin:Literal['linked','imported']='linked'
+    project_key:str=''
+    snapshot:str='{}'
+    last_status:str=''
+    status_error:str=''
+    @field_validator('snapshot')
+    @classmethod
+    def valid_snapshot(cls,value):
+        import json
+        if not isinstance(json.loads(value),dict):raise ValueError('Snapshot Jira inválido.')
+        return value
+class BackupJiraProject(BaseModel):
+    id:int=Field(gt=0)
+    site:str
+    project_key:str=Field(pattern=r'^[A-Z][A-Z0-9_]*$')
+    project_id:int=Field(gt=0)
+class BackupJiraPreferences(BaseModel):
+    id:Literal[1]=1
+    content:str='{}'
+    @field_validator('content')
+    @classmethod
+    def valid_content(cls,value):
+        import json
+        if not isinstance(json.loads(value),dict):raise ValueError('Preferências Jira inválidas.')
+        return value
+class BackupJiraLog(BaseModel):
+    id:int=Field(gt=0)
+    operation:str
+    status:str
+    message:str
+    created_at:str
+class BackupJiraWorklog(BaseModel):
+    entry_id:int=Field(gt=0)
+    task_id:int=Field(gt=0)
+    site:str
+    issue_key:str=Field(pattern=r'^[A-Z][A-Z0-9_]*-\d+$')
+    state:Literal['sent','failed','uncertain']
+    worklog_id:str=''
+    error:str=''
+    attempted_at:str
+    reference:str=''
+    requested_seconds:int=Field(default=0,ge=0)
+    requested_started:str=''
+    note_hash:str=''
+    checked_at:str=''
 class BackupPayload(BaseModel):
     format_version: Literal[1]
     exported_at: str
     profile: ProfileInput | None = None
     settings: SettingsInput = SettingsInput(board_name='project-board')
+    jira_links:list[BackupJiraLink]=[]
+    jira_worklogs:list[BackupJiraWorklog]=[]
+    jira_projects:list[BackupJiraProject]=[]
+    jira_preferences:list[BackupJiraPreferences]=Field(default_factory=list,max_length=1)
+    jira_logs:list[BackupJiraLog]=[]
+    task_activity: list[BackupTaskActivity] = []
+    trash_items: list[BackupTrashItem] = []
     projects: list[BackupProject] = []; tasks: list[BackupTask] = []; checklist_items: list[BackupChecklistItem] = []; comments: list[BackupComment] = []; labels: list[BackupLabel] = []; task_labels: list[BackupTaskLabel] = []; task_dependencies: list[BackupTaskDependency] = []; attachments: list[BackupAttachment] = []; entries: list[BackupEntry] = []; history: list[BackupHistory] = []; active_timers: list[BackupTimer] = []

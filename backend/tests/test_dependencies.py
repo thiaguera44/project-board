@@ -1,3 +1,6 @@
+from app.schemas import ProjectInput, TaskInput
+from app.models import Project
+from app.models import Task
 import asyncio
 import unittest
 from unittest.mock import patch
@@ -5,17 +8,17 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 
-from app import main
+from app import main, database as db
 
 
 class DependenciesTest(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:', connect_args={'check_same_thread': False})
-        self.engine_patch = patch.object(main, 'engine', self.engine)
+        self.engine_patch = patch.object(db, 'engine', self.engine)
         self.engine_patch.start()
         self.lifespan = main.lifespan(main.app)
         asyncio.run(self.lifespan.__aenter__())
-        project = main.create_project(main.ProjectInput(name='Projeto'))
+        project = main.create_project(ProjectInput(name='Projeto'))
         self.project_id = project['id']
         self.first = main.create_task(self.input('Preparar conteúdo'))
         self.second = main.create_task(self.input('Publicar', dependency_ids=[self.first['id']]))
@@ -26,7 +29,7 @@ class DependenciesTest(unittest.TestCase):
         self.engine.dispose()
 
     def input(self, title, status='todo', dependency_ids=None):
-        return main.TaskInput(title=title, project_id=self.project_id, assignee='Ana', status=status, dependency_ids=dependency_ids or [])
+        return TaskInput(title=title, project_id=self.project_id, assignee='Ana', status=status, dependency_ids=dependency_ids or [])
 
     def test_dependency_is_returned_and_blocks_completion(self):
         task = next(row for row in main.board()['tasks'] if row['id'] == self.second['id'])
