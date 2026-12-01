@@ -55,7 +55,7 @@ def notification_worker(base_url: str, data_dir: Path, stop: Event) -> None:
                 settings = json.load(response)
             with urlopen(f'{base_url}/api/board', timeout=5) as response:
                 board = json.load(response)
-            events, state = notification_events(board, state, date.today())
+            events, state = notification_events(board, state, date.today(), reminder_hours=int(settings.get('timer_reminder_hours', 3)))
             if settings.get('notifications_enabled', True):
                 for event in events:
                     if show_windows_notification(event['title'], event['message']):

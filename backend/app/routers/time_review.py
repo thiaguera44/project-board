@@ -17,12 +17,12 @@ def review(date:Date):
         if row['kind']=='hours':by_entry.setdefault(row['entry_id'],[]).append(row)
     with Session(db.engine) as s:
         tasks={t.id:t for t in s.scalars(select(Task))};projects={p.id:p for p in s.scalars(select(Project))}
-        entries=list(s.scalars(select(Entry).where(Entry.created_at.startswith(day)).order_by(Entry.created_at,Entry.id)))
+        entries=list(s.scalars(select(Entry).where(Entry.work_date==day).order_by(Entry.created_at,Entry.id)))
         rows=[]
         for entry in entries:
             task=tasks.get(entry.task_id);project=projects.get(task.project_id) if task else None
             integrations=by_entry.get(entry.id,[])
-            rows.append({**dump(entry),'project_name':project.name if project else 'Projeto indisponível','integrations':integrations,'editable':bool(task) and not bool(entry.runrunit_synced_at) and not any(r['provider']=='jira' and r['state'] in ('sent','uncertain') for r in integrations)})
+            rows.append({**dump(entry),'project_name':project.name if project else 'Projeto indisponível','integrations':integrations,'editable':bool(task) and not any(r['provider']=='jira' and r['state'] in ('sent','uncertain') for r in integrations)})
         worked={entry.task_id for entry in entries}
         missing=[{'id':task.id,'title':task.title,'project_name':projects[task.project_id].name} for task in tasks.values() if task.status=='doing' and not task.is_archived and task.id not in worked and task.project_id in projects and not projects[task.project_id].is_archived]
         totals={}

@@ -29,7 +29,9 @@ def restore_trash(item_id:int):
         if item.kind=='task':
             project=session.get(Project,snapshot['task']['project_id'])
             if not project or project.is_archived: raise HTTPException(409,'Restaure o projeto desta tarefa antes de recuperá-la.')
-        row=model(**snapshot[item.kind]);session.add(row);session.flush()
+        # Older snapshots may hold retired columns (e.g. Runrun.it); keep only current ones.
+        known={column.name for column in model.__table__.columns}
+        row=model(**{k:v for k,v in snapshot[item.kind].items() if k in known});session.add(row);session.flush()
         if item.kind=='task':
             for key, detail in DETAILS.items():
                 for value in snapshot.get(key,[]):

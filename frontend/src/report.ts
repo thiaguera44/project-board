@@ -1,4 +1,6 @@
-export type ReportEntry={id:number;task_id:number;task_title:string;hours:number;note:string;created_at:string};
+export type ReportEntry={id:number;task_id:number;task_title:string;hours:number;note:string;created_at:string;work_date?:string};
+/** Local day the hours belong to; entries saved before work_date existed use the stored date. */
+export const reportDay=(entry:ReportEntry)=>entry.work_date||entry.created_at.slice(0,10);
 export type ReportTask={id:number;project_id:number;title?:string;status?:string;due_date?:string;estimated_hours?:number};
 export type ReportProject={id:number;name:string};
 
@@ -14,7 +16,7 @@ export function filterReportEntries(
   project:string,
 ):ReportEntry[] {
   return entries.filter(entry=>{
-    const day=entry.created_at.slice(0,10);
+    const day=reportDay(entry);
     const projectId=entryProjectId(entry,tasks);
     return (!from||day>=from)&&(!to||day<=to)&&(!project||String(projectId)===project);
   });
@@ -28,7 +30,7 @@ export function reportCsv(entries:ReportEntry[],tasks:ReportTask[],projects:Repo
     const projectId=entryProjectId(entry,tasks);
     const project=projects.find(item=>item.id===projectId)?.name||'Projeto ou tarefa removida';
     lines.push([
-      new Date(entry.created_at).toLocaleDateString('pt-BR'),
+      new Date(reportDay(entry)+'T12:00:00').toLocaleDateString('pt-BR'),
       project,
       entry.task_title,
       entry.hours.toFixed(2).replace('.',','),
@@ -56,6 +58,6 @@ export function reportOverdueTasks(tasks:ReportTask[],projects:ReportProject[],t
 
 export function reportDailyHours(entries:ReportEntry[]){
   const totals=new Map<string,number>();
-  entries.forEach(entry=>{const day=entry.created_at.slice(0,10);totals.set(day,(totals.get(day)||0)+entry.hours)});
+  entries.forEach(entry=>{const day=reportDay(entry);totals.set(day,(totals.get(day)||0)+entry.hours)});
   return [...totals].sort(([a],[b])=>a.localeCompare(b)).map(([day,hours])=>({day,hours}));
 }

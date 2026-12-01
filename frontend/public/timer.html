@@ -24,7 +24,7 @@
   <p id="status" role="status"></p>
   <main id="list"></main>
   <script>
-    let board={tasks:[],active_timers:[]};
+    let board={active_timers:[]};
     const list=document.getElementById('list');
     const status=document.getElementById('status');
     const count=document.getElementById('count');
@@ -46,9 +46,8 @@
       list.replaceChildren();
       if(!timers.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='Nenhum cronômetro em andamento. Inicie um pelo Kanban.';list.append(empty);return;}
       for(const timer of timers){
-        const task=board.tasks.find(item=>item.id===timer.task_id);
         const card=document.createElement('article');card.className='timer'+(timer.paused_at?' paused':'');
-        const name=document.createElement('div');name.className='name';name.textContent=task?.title||'Tarefa';
+        const name=document.createElement('div');name.className='name';name.textContent=timer.task_title||'Tarefa';
         const clock=document.createElement('div');clock.className='clock';clock.dataset.taskId=timer.task_id;
         const state=document.createElement('div');state.className='state';state.textContent=timer.paused_at?'Pausado':'Em andamento';
         const actions=document.createElement('div');actions.className='actions';
@@ -60,7 +59,15 @@
       tick();
     }
     async function load(){
-      try{const [boardResponse,settingsResponse]=await Promise.all([fetch('/api/board'),fetch('/api/settings')]);if(!boardResponse.ok||!settingsResponse.ok)throw Error();board=await boardResponse.json();const settings=await settingsResponse.json();document.body.classList.toggle('dark',settings.appearance==='dark');document.title=`Cronômetros · ${settings.board_name}`;render();}
+      try{
+        const response=await fetch('/api/timers');
+        if(!response.ok)throw Error();
+        const timers=await response.json();
+        if(JSON.stringify(timers)!==JSON.stringify(board.active_timers)||!list.childElementCount){
+          board.active_timers=timers;
+          render();
+        }
+      }
       catch{status.textContent='Não foi possível atualizar os cronômetros.';}
     }
     async function act(taskId,kind,card){
@@ -73,8 +80,14 @@
         status.textContent=kind==='stop'?`Tempo registrado: ${Math.round(result.hours*60)} min.`:kind==='discard'?'Cronômetro descartado.':kind==='pause'?'Cronômetro pausado.':'Cronômetro retomado.';
         await load();
       }catch{status.textContent='Não foi possível concluir a ação.';await load();}
+      finally{for(const button of card.querySelectorAll('button'))button.disabled=false;}
     }
-    load();setInterval(tick,1000);setInterval(load,5000);
+    fetch('/api/settings').then(response=>response.json()).then(settings=>{
+      document.body.classList.toggle('dark',settings.appearance==='dark');
+      document.title=`Cronômetros · ${settings.board_name}`;
+    }).catch(()=>{});
+    // While the window is minimized nothing is drawn: skip the clock and the requests.
+    load();setInterval(()=>{if(!document.hidden)tick();},1000);setInterval(()=>{if(!document.hidden)load();},2500);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
   </script>
 </body>

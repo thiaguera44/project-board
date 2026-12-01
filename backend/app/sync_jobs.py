@@ -18,7 +18,7 @@ live={}
 current=ContextVar('sync_job',default=None)
 
 def connection_identity(provider):
-    path=db.jira_credentials.path if provider=='jira' else db.credential_store.path
+    path=db.jira_credentials.path
     return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ''
 
 def hour_targets(provider,data):
@@ -31,7 +31,7 @@ def hour_targets(provider,data):
             if data.get('task_id') and entry.task_id!=data['task_id']:continue
             if data.get('entry_ids') is not None and entry.id not in data['entry_ids']:continue
             link=links.get(entry.task_id);task=tasks.get(entry.task_id)
-            target=f'{link.site}/{link.issue_key}' if provider=='jira' and link else str(task.runrunit_id) if provider=='runrun' and task and task.runrunit_id else ''
+            target=f'{link.site}/{link.issue_key}' if link else ''
             if target:rows[str(entry.id)]=[entry.task_id,target,entry.hours,entry.created_at,entry.note]
         return rows
 
@@ -52,8 +52,7 @@ def progress(done,total,message,item=None):
         if item is not None:job['items'].append(item)
 
 def dispatch(provider,operation,data):
-    from app.routers import jira,jira_management as jm,jira_reconciliation as jr,runrun
-    from app.schemas import RunrunImportInput,RunrunPreviewInput
+    from app.routers import jira,jira_management as jm,jira_reconciliation as jr
     if provider=='jira':
         if operation=='preview':return jm.preview(data['project_key'],data.get('include_completed',False),data.get('incremental',True))
         if operation=='import':return jm.import_issues(data['project_key'],jm.ImportInput.model_validate(data))
@@ -64,11 +63,6 @@ def dispatch(provider,operation,data):
                 return {'sent':bool(sync_status(data['task_id'],True))}
             return jm.send_status(data['task_id']) if data.get('task_id') else jm.send_statuses()
         if operation=='check':return jr.check_entry(data['entry_id'])
-    else:
-        if operation=='preview':return runrun.preview_runrun_board(RunrunPreviewInput.model_validate(data))
-        if operation=='import':return runrun.import_runrun_board(RunrunImportInput.model_validate(data))
-        if operation=='hours':return runrun.send_runrun_hours(data.get('task_id'),data.get('retry_only',False),data.get('entry_ids'))
-        if operation=='status':return {'sent':int(runrun.sync_one_runrun_status(data['task_id']))} if data.get('task_id') else runrun.sync_runrun_statuses()
     raise HTTPException(422,'Operação de sincronização inválida.')
 
 def execute(job_id):

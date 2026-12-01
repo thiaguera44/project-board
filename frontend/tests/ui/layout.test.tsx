@@ -15,10 +15,11 @@ vi.mock('../../src/api',()=>({apiRequest:vi.fn()}));
 beforeEach(()=>vi.mocked(apiRequest).mockResolvedValue({}));
 it('recolhe grupos e mantém as telas favoritas acessíveis com preferências salvas',async()=>{
  const user=userEvent.setup(),navigate=vi.fn();render(<InterfacePreferencesProvider><AppSidebar savedFilters={null} page="Dashboard" boardName="Meu quadro" profileName="Ana" taskCount={12} labels={[]} priority="" status="" labelFilter="" onPage={navigate} onCustomize={vi.fn()} onProfile={vi.fn()} onPriority={vi.fn()} onStatus={vi.fn()} onLabel={vi.fn()} onClear={vi.fn()} initials={()=>'A'}/></InterfacePreferencesProvider>);
- await user.click(await screen.findByRole('button',{name:'Adicionar Tarefas aos favoritos'}));await user.click(screen.getByRole('button',{name:'Trabalho',exact:true}));
- expect(within(screen.getByRole('region',{name:'Trabalho'})).queryByRole('button',{name:'Tarefas 12'})).not.toBeInTheDocument();
- await user.click(within(screen.getByRole('region',{name:'Favoritos'})).getByRole('button',{name:'Tarefas 12'}));expect(navigate).toHaveBeenCalledWith('Tarefas');
- await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/preferences','PUT',expect.objectContaining({favorites:['Tarefas'],navGroups:{Trabalho:false}})));
+ await user.click(await screen.findByRole('button',{name:'Adicionar Dashboard aos favoritos'}));await user.click(screen.getByRole('button',{name:'Mais',exact:true}));
+ expect(within(screen.getByRole('region',{name:'Mais'})).queryByRole('button',{name:'Dashboard'})).not.toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Tarefas 12'})).toBeInTheDocument();
+ await user.click(within(screen.getByRole('region',{name:'Favoritos'})).getByRole('button',{name:'Dashboard'}));expect(navigate).toHaveBeenCalledWith('Dashboard');
+ await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/preferences','PUT',expect.objectContaining({favorites:['Dashboard'],navGroups:{Acompanhamento:false}})));
 });
 it('aplica filtros pelo painel e permite limpar a seleção',async()=>{
  const user=userEvent.setup();function Wrapper(){const [filter,setFilter]=useState(emptyTaskFilter);return <><output>{filter.priority||'Sem prioridade'}</output><FilterPanel board={board()} filter={filter} onChange={setFilter} onClose={vi.fn()}/></>}

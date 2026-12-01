@@ -102,8 +102,10 @@ def send_entry(entry_id:int):
             if not link or link.site!=remote.site: raise HTTPException(409,'Vincule a tarefa ao Jira configurado antes de enviar.')
             previous=s.get(JiraWorklog,entry_id)
             if previous and previous.state!='failed': raise HTTPException(409,'Este envio já foi realizado ou precisa ser conferido no Jira. Não será repetido.')
-            started=datetime.fromisoformat(entry.created_at).strftime('%Y-%m-%dT%H:%M:%S.000%z')
-            if not datetime.fromisoformat(entry.created_at).tzinfo: started+=' +0000'.strip()
+            # Timer entries carry the real session start; manual ones keep the registered moment.
+            moment=entry.started_at or entry.created_at
+            started=datetime.fromisoformat(moment).strftime('%Y-%m-%dT%H:%M:%S.000%z')
+            if not datetime.fromisoformat(moment).tzinfo: started+=' +0000'.strip()
             key=link.issue_key;seconds=round(entry.hours*3600)
             if seconds<1: raise HTTPException(422,'O tempo deve corresponder a pelo menos um segundo.')
             note=entry.note or entry.task_title

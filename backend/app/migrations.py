@@ -54,13 +54,14 @@ def legacy_columns(connection):
     if 'runrunit_sync_error' not in entry_columns:
         connection.exec_driver_sql("ALTER TABLE entries ADD COLUMN runrunit_sync_error VARCHAR NOT NULL DEFAULT ''")
     runrun_settings_columns = {row[1] for row in connection.exec_driver_sql('PRAGMA table_info(runrunit_settings)')}
-    if 'last_sync_at' not in runrun_settings_columns:
+    # The Runrun.it tables only exist in databases created by older versions.
+    if runrun_settings_columns and 'last_sync_at' not in runrun_settings_columns:
         connection.exec_driver_sql('ALTER TABLE runrunit_settings ADD COLUMN last_sync_at VARCHAR')
-    if 'mapped_user_id' not in runrun_settings_columns:
+    if runrun_settings_columns and 'mapped_user_id' not in runrun_settings_columns:
         connection.exec_driver_sql("ALTER TABLE runrunit_settings ADD COLUMN mapped_user_id VARCHAR NOT NULL DEFAULT ''")
-    if 'mapped_user_name' not in runrun_settings_columns:
+    if runrun_settings_columns and 'mapped_user_name' not in runrun_settings_columns:
         connection.exec_driver_sql("ALTER TABLE runrunit_settings ADD COLUMN mapped_user_name VARCHAR NOT NULL DEFAULT ''")
-    if 'auto_sync_hours' not in runrun_settings_columns:
+    if runrun_settings_columns and 'auto_sync_hours' not in runrun_settings_columns:
         connection.exec_driver_sql('ALTER TABLE runrunit_settings ADD COLUMN auto_sync_hours BOOLEAN NOT NULL DEFAULT 0')
     for index in (timer_task_index, task_label_index, task_dependency_index):
         index.create(connection, checkfirst=True)
@@ -151,7 +152,104 @@ def background_jobs(connection):
     from app.models import SyncJob
     SyncJob.__table__.create(connection,checkfirst=True)
 
-MIGRATIONS = ((1, 'legacy_columns', legacy_columns), (2, 'reference_integrity', reference_integrity), (3, 'interface_preferences', interface_preferences), (4, 'trash_items', trash_items), (5, 'automatic_backup_settings', automatic_backup_settings), (6, 'task_activity', task_activity), (7, 'jira_tables', jira_tables), (8, 'jira_refinements', jira_refinements), (9, 'jira_reconciliation', jira_reconciliation), (10, 'background_jobs', background_jobs))
+def jira_epic_projects(connection):
+    columns={row[1] for row in connection.exec_driver_sql('PRAGMA table_info(jira_project_links)')}
+    if 'epic_key' not in columns:
+        connection.exec_driver_sql("ALTER TABLE jira_project_links ADD COLUMN epic_key VARCHAR NOT NULL DEFAULT ''")
+
+def columns(connection, table):
+    return {row[1] for row in connection.exec_driver_sql(f'PRAGMA table_info({table})')}
+
+
+RUNRUN_COLUMNS = {
+    'projects': ('runrunit_id',),
+    'tasks': ('runrunit_id', 'runrunit_board_id', 'runrunit_task_title', 'runrunit_board_name',
+              'runrunit_origin', 'runrunit_last_synced_status', 'runrunit_status_error', 'runrunit_snapshot'),
+    'entries': ('runrunit_synced_at', 'runrunit_work_period_id', 'runrunit_sync_attempted_at', 'runrunit_sync_error'),
+}
+
+
+def time_tracking_and_cleanup(connection):
+    """Local work dates, session bounds, completion dates, card order and Runrun.it cleanup."""
+    import json
+    from app.time_utils import local_date
+    add = {
+        'entries': (('work_date', "VARCHAR NOT NULL DEFAULT ''"), ('started_at', 'VARCHAR'), ('finished_at', 'VARCHAR')),
+        'tasks': (('completed_at', "VARCHAR NOT NULL DEFAULT ''"), ('position', 'INTEGER')),
+        'active_timer': (('session_started_at', "VARCHAR NOT NULL DEFAULT ''"),),
+    }
+    for table, definitions in add.items():
+        existing = columns(connection, table)
+        for name, kind in definitions:
+            if name not in existing:
+                connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {kind}')
+
+    # Hours were grouped by the UTC day; store the real local day once.
+    for entry_id, created_at in connection.exec_driver_sql("SELECT id, created_at FROM entries WHERE work_date = ''").all():
+        try: day = local_date(created_at)
+        except ValueError: day = str(created_at)[:10]
+        connection.exec_driver_sql('UPDATE entries SET work_date = ? WHERE id = ?', (day, entry_id))
+    connection.exec_driver_sql("UPDATE active_timer SET session_started_at = started_at WHERE session_started_at = ''")
+    # Keep the current order of the cards (creation order) as the starting point.
+    connection.exec_driver_sql('UPDATE tasks SET position = id WHERE position IS NULL')
+
+    # Completion date for tasks already done: last recorded move to "done".
+    done = connection.exec_driver_sql("SELECT id, title FROM tasks WHERE status = 'done' AND completed_at = ''").all()
+    for task_id, title in done:
+        moment = ''
+        for created_at, changes in connection.exec_driver_sql(
+                "SELECT created_at, changes FROM task_activity WHERE task_id = ? ORDER BY id DESC", (task_id,)).all():
+            try: items = json.loads(changes)
+            except ValueError: continue
+            if any(item.get('field') == 'status' and item.get('new') == 'done' for item in items):
+                moment = created_at; break
+        if not moment:
+            row = connection.exec_driver_sql(
+                "SELECT created_at FROM history WHERE task_title = ? AND new_status = 'done' ORDER BY id DESC LIMIT 1", (title,)).first()
+            moment = row[0] if row else ''
+        if moment:
+            connection.exec_driver_sql('UPDATE tasks SET completed_at = ? WHERE id = ?', (moment, task_id))
+
+    # Runrun.it was retired: archive whatever is left in its columns, then drop them.
+    connection.exec_driver_sql('CREATE TABLE IF NOT EXISTS legacy_runrun_archive '
+        '(id INTEGER PRIMARY KEY, source TEXT NOT NULL, record_id INTEGER NOT NULL, content TEXT NOT NULL)')
+    for table, names in RUNRUN_COLUMNS.items():
+        present = [name for name in names if name in columns(connection, table)]
+        if not present:
+            continue
+        selected = ', '.join(present)
+        for row in connection.exec_driver_sql(f'SELECT id, {selected} FROM {table}').all():
+            values = {name: value for name, value in zip(present, row[1:]) if value not in (None, '')}
+            if values:
+                connection.exec_driver_sql('INSERT INTO legacy_runrun_archive (source, record_id, content) VALUES (?, ?, ?)',
+                    (table, row[0], json.dumps(values, ensure_ascii=False)))
+        for name in present:
+            connection.exec_driver_sql(f'ALTER TABLE {table} DROP COLUMN {name}')
+
+    connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_entries_task_id ON entries (task_id)')
+    connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_entries_work_date ON entries (work_date)')
+    connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ix_tasks_status ON tasks (status)')
+
+
+def projects_and_workflow(connection):
+    """Project status, priority and dates; WIP limit and forgotten-timer reminder."""
+    add = {
+        'projects': (('status', "VARCHAR NOT NULL DEFAULT 'active'"), ('priority', "VARCHAR NOT NULL DEFAULT 'medium'"),
+                     ('start_date', "VARCHAR NOT NULL DEFAULT ''"), ('due_date', "VARCHAR NOT NULL DEFAULT ''")),
+        'workspace_settings': (('wip_limit', 'INTEGER NOT NULL DEFAULT 0'), ('timer_reminder_hours', 'INTEGER NOT NULL DEFAULT 3')),
+    }
+    for table, definitions in add.items():
+        existing = columns(connection, table)
+        for name, kind in definitions:
+            if name not in existing:
+                connection.exec_driver_sql(f'ALTER TABLE {table} ADD COLUMN {name} {kind}')
+    # A project whose every task is done (and has at least one) starts as "done".
+    connection.exec_driver_sql("""UPDATE projects SET status='done' WHERE status='active'
+        AND EXISTS (SELECT 1 FROM tasks WHERE tasks.project_id=projects.id)
+        AND NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.project_id=projects.id AND tasks.status<>'done')""")
+
+
+MIGRATIONS = ((1, 'legacy_columns', legacy_columns), (2, 'reference_integrity', reference_integrity), (3, 'interface_preferences', interface_preferences), (4, 'trash_items', trash_items), (5, 'automatic_backup_settings', automatic_backup_settings), (6, 'task_activity', task_activity), (7, 'jira_tables', jira_tables), (8, 'jira_refinements', jira_refinements), (9, 'jira_reconciliation', jira_reconciliation), (10, 'background_jobs', background_jobs), (11, 'jira_epic_projects', jira_epic_projects), (12, 'time_tracking_and_cleanup', time_tracking_and_cleanup), (13, 'projects_and_workflow', projects_and_workflow))
 
 
 def migrate(engine):

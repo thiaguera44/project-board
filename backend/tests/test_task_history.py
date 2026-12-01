@@ -46,8 +46,8 @@ class TaskHistoryTests(unittest.TestCase):
         project=main.create_project(ProjectInput(name='Projeto'))
         task=main.create_task(TaskInput(title='Teste',project_id=project['id'],assignee='Ana'))
         with Session(self.engine) as session:
-            row=session.get(Task,task['id']);row.runrunit_id=123;session.commit()
-        self.assertEqual(task_history(task['id'])[0]['changes'][0]['field'],'runrunit_id')
+            row=session.get(Task,task['id']);row.assignee='Integração';session.commit()
+        self.assertEqual(task_history(task['id'])[0]['changes'][0]['field'],'assignee')
         count=len(task_history(task['id']))
         with Session(self.engine) as session:
             row=session.get(Task,task['id']);row.title='Rollback';session.flush();session.rollback()

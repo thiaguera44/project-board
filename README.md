@@ -65,6 +65,16 @@ O script instala as dependências, compila o React e gera `dist/ProjectBoard.exe
 
 Na primeira abertura, informe seu nome de exibição. Depois, clique no cartão do perfil na barra lateral ou no avatar do topo para alterá-lo. O nome fica salvo no banco local; mudar o perfil não altera o responsável das tarefas existentes. O perfil identifica quem usa esta instalação, sem criar contas ou separar os dados por pessoa.
 
+### Atualizar o executável
+
+Feche o Project Board e clique duas vezes em `atualizar-app.cmd`, na raiz do projeto. O script:
+
+1. copia os dados atuais para `%LOCALAPPDATA%\Project Board\backup-antes-da-atualizacao\<data-hora>`;
+2. roda os testes do backend, do frontend e da interface (para na primeira falha);
+3. compila o frontend e gera `dist\ProjectBoard.exe`.
+
+O registro completo fica em `atualizacao.log`. Ao abrir a nova versão, o banco é atualizado automaticamente.
+
 ### Execução para desenvolvimento
 
 #### Pré-requisitos
@@ -148,8 +158,15 @@ Uma instalação com banco novo começa vazia. Os projetos e registros simulados
 
 - Minutos aceitos nos formulários: de 0 a 59, com horas e minutos inteiros.
 - Cada registro de trabalho na interface deve ter entre 1 minuto e 24 horas.
-- Os cronômetros em andamento continuam contando enquanto o aplicativo está fechado; os pausados permanecem congelados. Cada tarefa pode ter um cronômetro, e várias tarefas podem ser cronometradas ao mesmo tempo. Ao parar um deles, seu tempo é arredondado ao minuto mais próximo, com mínimo de 1 minuto, e aparece em **Horas registradas** com a observação `Cronômetro`.
+- Os cronômetros em andamento continuam contando enquanto o aplicativo está fechado; os pausados permanecem congelados. Cada tarefa pode ter um cronômetro, e várias tarefas podem ser cronometradas ao mesmo tempo. Ao parar um deles, seu tempo é arredondado ao minuto mais próximo, com mínimo de 1 minuto, e aparece em **Horas registradas** com a observação `Cronômetro`. O registro guarda o início real da sessão (mesmo após pausas) e o momento em que parou.
 - No Kanban, clique em **Janela flutuante** para abrir o painel dos cronômetros acima das demais janelas. Ele permite pausar, retomar, parar ou descartar cada contagem sem restaurar o quadro.
+- Ao concluir uma tarefa (inclusive arrastando-a para **Concluído**), um cronômetro em andamento é parado automaticamente e suas horas são registradas; a tarefa passa a ter data de conclusão, que é limpa se ela for reaberta.
+- As horas pertencem ao dia local em que o trabalho foi feito (campo `work_date`). Assim, um cronômetro iniciado às 22h30 não aparece no dia seguinte nos relatórios e na revisão diária. Os horários continuam armazenados em UTC.
+- Projetos têm status (planejado, em andamento, em aguardo, concluído), prioridade, início e prazo. Um projeto com prazo vencido e não concluído aparece como atrasado.
+- O cartão mostra o tempo realizado sobre a estimativa: verde, âmbar a partir de 80% e vermelho quando passa da estimativa.
+- Em **Personalizar quadro** é possível definir um limite para a coluna **Fazendo** (0 = sem limite) e após quantas horas um cronômetro ligado é sinalizado como possivelmente esquecido (padrão 3 h; 0 desliga). Vários cronômetros podem continuar rodando ao mesmo tempo.
+- Atalhos: **N** nova tarefa, **/** busca, **T** cronômetro da tarefa em foco, **?** lista de atalhos.
+- A ordem manual dos cartões no Kanban fica salva no banco e acompanha backups e restaurações.
 - Estimativas podem ser zero e têm limite de 100.000 horas.
 - A API e o banco ainda armazenam horas decimais; a conversão é feita pelo frontend. Por exemplo, 1h 30min corresponde a `1.5` na API. Valores existentes são exibidos com arredondamento ao minuto mais próximo.
 - Os indicadores do dashboard consideram as tarefas filtradas. Projetos ativos são os projetos com pelo menos uma tarefa não concluída no conjunto filtrado.
@@ -157,12 +174,12 @@ Uma instalação com banco novo começa vazia. Os projetos e registros simulados
 - Uma tarefa recorrente precisa ter prazo. Ao concluí-la, o sistema cria a próxima ocorrência em **A fazer**, preserva seus dados e reinicia os itens do checklist. A data final, quando informada, limita a criação de novas ocorrências.
 - Um projeto com tarefas não pode ser excluído: primeiro é necessário transferir ou excluir suas tarefas.
 - Excluir uma tarefa preserva os registros de horas e as movimentações anteriores. Esses registros continuam nas respectivas listas; o dashboard soma horas das tarefas ainda presentes no conjunto filtrado.
-- O histórico registra mudanças de status, não todas as alterações dos campos.
+- A tela **Histórico** mostra as mudanças de status, lidas do histórico completo das tarefas (que também registra os demais campos) e das movimentações antigas.
 - A lista de horas apresenta o total geral, sem aplicar os filtros de tarefas.
 
 ## Dados e estrutura
 
-Na execução para desenvolvimento, o banco `backend/project_board.db` é criado automaticamente na primeira inicialização da API. No aplicativo de desktop, o banco fica em `%LOCALAPPDATA%\Project Board\project_board.db`. Para fazer uma cópia de segurança simples, encerre a API ou o aplicativo antes de copiar esse arquivo.
+Na execução para desenvolvimento, o banco `backend/project_board.db` é criado automaticamente na primeira inicialização da API. No aplicativo de desktop, o banco fica em `%LOCALAPPDATA%\Project Board\project_board.db`. Para fazer uma cópia de segurança simples, encerre a API ou o aplicativo antes de copiar esse arquivo. O banco usa o modo WAL: com o aplicativo aberto existem também os arquivos `project_board.db-wal` e `-shm`, que são incorporados ao banco quando ele é fechado. Prefira o backup pelo próprio aplicativo.
 
 ```text
 project-board/
@@ -218,6 +235,7 @@ project-board/
 | PUT | `/api/projects/{project_id}` | Atualizar projeto |
 | DELETE | `/api/projects/{project_id}` | Excluir projeto sem tarefas |
 | POST | `/api/tasks` | Criar tarefa |
+| PUT | `/api/tasks/order` | Salvar a ordem manual dos cartões do Kanban |
 | PUT | `/api/tasks/{task_id}` | Atualizar tarefa e registrar mudança de status |
 | DELETE | `/api/tasks/{task_id}` | Excluir tarefa |
 | POST | `/api/tasks/{task_id}/archive` | Arquivar uma tarefa |
@@ -227,6 +245,7 @@ project-board/
 | DELETE | `/api/checklist/{item_id}` | Excluir um item do checklist |
 | POST | `/api/tasks/{task_id}/comments` | Adicionar uma anotação à tarefa |
 | DELETE | `/api/comments/{comment_id}` | Excluir uma anotação |
+| POST | `/api/tasks/{task_id}/attachments/upload?name=` | Enviar um anexo como arquivo binário (até 20 MB) |
 | POST | `/api/labels` | Criar uma etiqueta personalizada |
 | PUT | `/api/labels/{label_id}` | Atualizar nome e cor de uma etiqueta |
 | DELETE | `/api/labels/{label_id}` | Excluir uma etiqueta e removê-la das tarefas |

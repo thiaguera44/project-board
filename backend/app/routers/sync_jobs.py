@@ -3,11 +3,10 @@ from fastapi import APIRouter,HTTPException
 from pydantic import BaseModel,Field
 from app import sync_jobs
 from app.routers.jira_management import ImportInput,SendInput
-from app.schemas import RunrunImportInput,RunrunPreviewInput
 router=APIRouter(prefix='/api/sync/jobs')
 
 class JobInput(BaseModel):
-    provider:Literal['jira','runrun']
+    provider:Literal['jira']
     operation:Literal['import','preview','hours','status','check']
     data:dict=Field(default_factory=dict)
 
@@ -23,10 +22,6 @@ def create_job(data:JobInput):
             elif data.operation=='hours' and not values.get('entry_id'):values=SendInput.model_validate(values).model_dump()
             elif data.operation in ('hours','check'):values={'entry_id':int(values['entry_id'])}
             else:values={'task_id':int(values['task_id'])} if values.get('task_id') else {}
-        else:
-            if data.operation=='check':raise ValueError('A conferência de envios é uma operação Jira.')
-            if data.operation in ('import','preview'):values=(RunrunImportInput if data.operation=='import' else RunrunPreviewInput).model_validate(values).model_dump()
-            else:values={'task_id':int(values['task_id']) if values.get('task_id') else None,'retry_only':bool(values.get('retry_only')),'entry_ids':SendInput.model_validate(values).entry_ids}
     except (ValueError,KeyError,TypeError) as exc:raise HTTPException(422,'Dados inválidos para a operação de sincronização.') from exc
     return sync_jobs.start(data.provider,data.operation,values)
 

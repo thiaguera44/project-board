@@ -27,7 +27,7 @@ class PreferencesTests(unittest.TestCase):
         self.engine.dispose()
 
     def test_defaults_and_saved_preferences_survive_startup(self):
-        self.assertEqual(get_preferences().page, 'Dashboard')
+        self.assertEqual(get_preferences().page, 'Projetos')
         saved = InterfacePreferencesInput(page='Tarefas', collapsed=True, project='7', calendarView='week', sections={'Checklist': False})
         update_preferences(saved)
         migrations.migrate(self.engine)

@@ -4,9 +4,10 @@ import sys
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.gzip import GZipMiddleware
 from app.schemas import (
     AttachmentInput, BackupPayload, ChecklistInput, ChecklistUpdate, CommentInput,
-    EntryInput, LabelInput, ProfileInput, ProjectInput, RunrunAutomationInput, RunrunCredentialsInput, RunrunImportInput, RunrunLinkInput, RunrunPreviewInput, RunrunStatusMappingInput, RunrunUserMappingInput, SettingsInput, TaskInput, TimerInput,
+    EntryInput, LabelInput, ProfileInput, ProjectInput, SettingsInput, TaskInput, TimerInput,
 )
 
 bundle_root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[2]))
@@ -14,6 +15,8 @@ web_dir = Path(os.getenv('PROJECT_BOARD_WEB_DIR', str(bundle_root / 'frontend' /
 from app.migrations import lifespan
 
 app = FastAPI(title='Project Board API', lifespan=lifespan)
+# The board payload is repetitive JSON; compressing it cuts transfer and parsing time.
+app.add_middleware(GZipMiddleware, minimum_size=2048)
 
 @app.middleware('http')
 async def desktop_origin_check(request: Request, call_next):
@@ -39,19 +42,16 @@ from app.routers.workspace import board, get_profile, update_profile, get_settin
 app.include_router(workspace_router)
 from app.routers.trash import router as trash_router
 app.include_router(trash_router)
-from app.routers.runrun import router as runrun_router
-from app.routers.runrun import runrun_client, add_runrun_log, runrun_rows, runrun_status, runrun_hour_records, runrun_history, configure_runrun, runrun_boards, runrun_users, save_runrun_user_mapping, save_runrun_automation, runrun_stages, get_runrun_status_mapping, save_runrun_status_mapping, sync_one_runrun_status, sync_runrun_statuses, imported_status, preview_runrun_board, link_runrun_task, unlink_runrun_task, import_runrun_board, remove_runrun_import, send_runrun_hours, sync_runrun_hours, retry_runrun_hours, sync_runrun_task_hours
-app.include_router(runrun_router)
 from app.routers.backup import router as backup_router
 from app.routers.backup import export_backup, restore_backup
 app.include_router(backup_router)
 from app.routers.automatic_backup import router as automatic_backup_router
 app.include_router(automatic_backup_router)
 from app.routers.projects import router as projects_router
-from app.routers.projects import save_project, create_project, update_project, delete_project, archive_project, restore_project
+from app.routers.projects import save_project, create_project, update_project, delete_project, delete_project_tasks, delete_project_with_tasks, archive_project, restore_project
 app.include_router(projects_router)
 from app.routers.tasks import router as tasks_router
-from app.routers.tasks import dependency_cycle, save_task, create_task, update_task, delete_task, archive_task, restore_task
+from app.routers.tasks import reorder_tasks, dependency_cycle, save_task, create_task, update_task, delete_task, archive_task, restore_task
 app.include_router(tasks_router)
 from app.routers.task_details import router as task_details_router
 from app.routers.task_details import create_checklist_item, update_checklist_item, delete_checklist_item, create_comment, delete_comment, create_attachment, download_attachment, delete_attachment

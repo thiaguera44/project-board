@@ -1,5 +1,5 @@
 from app.schemas import EntryInput
-from app.models import Entry, ActiveTimer
+from app.models import Entry, ActiveTimer, JiraProjectLink, TrashItem
 from app.schemas import ProjectInput, TaskInput
 from app.models import History
 from app.models import Project
@@ -56,6 +56,32 @@ class DeletionFlowsTest(unittest.TestCase):
         with Session(self.engine) as session:
             self.assertIsNone(session.get(Project, project['id']))
             self.assertIsNone(session.get(Task, task['id']))
+
+    def test_bulk_remove_tasks_keeps_project_and_is_recoverable(self):
+        project,first=self.create_project_and_task()
+        second=main.create_task(TaskInput(title='Outra tarefa',project_id=project['id'],assignee='Pessoa'))
+        result=main.delete_project_tasks(project['id'])
+        self.assertEqual(result['tasks_removed'],2)
+        with Session(self.engine) as session:
+            self.assertIsNotNone(session.get(Project,project['id']))
+            self.assertIsNone(session.get(Task,first['id']));self.assertIsNone(session.get(Task,second['id']))
+            self.assertEqual(len(list(session.scalars(select(TrashItem).where(TrashItem.kind=='task')))),2)
+
+    def test_delete_project_with_tasks_removes_jira_project_mapping(self):
+        project,task=self.create_project_and_task()
+        with Session(self.engine) as session:
+            session.add(JiraProjectLink(site='https://example.atlassian.net',project_key='ION',project_id=project['id'],epic_key='ION-100'));session.commit()
+        result=main.delete_project_with_tasks(project['id'])
+        self.assertEqual(result['tasks_removed'],1)
+        with Session(self.engine) as session:
+            self.assertIsNone(session.get(Project,project['id']));self.assertIsNone(session.get(Task,task['id']))
+            self.assertIsNone(session.scalar(select(JiraProjectLink).where(JiraProjectLink.project_id==project['id'])))
+            self.assertEqual(len(list(session.scalars(select(TrashItem)))),2)
+
+    def test_bulk_removal_is_blocked_by_active_timer(self):
+        project,task=self.create_project_and_task();main.start_timer(main.TimerInput(task_id=task['id']))
+        self.assert_http_error(409,lambda:main.delete_project_tasks(project['id']))
+        self.assert_http_error(409,lambda:main.delete_project_with_tasks(project['id']))
 
     def test_task_with_active_timer_is_protected(self):
         _, task = self.create_project_and_task()

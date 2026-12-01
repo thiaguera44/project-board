@@ -42,7 +42,10 @@ class Project(Base):
     name: Mapped[str]
     description: Mapped[str] = mapped_column(default='')
     is_archived: Mapped[bool] = mapped_column(default=False)
-    runrunit_id: Mapped[int | None] = mapped_column(nullable=True)
+    status: Mapped[str] = mapped_column(default='active', server_default='active')  # planned | active | waiting | done
+    priority: Mapped[str] = mapped_column(default='medium', server_default='medium')
+    start_date: Mapped[str] = mapped_column(default='', server_default='')
+    due_date: Mapped[str] = mapped_column(default='', server_default='')
 
 
 class Task(Base):
@@ -58,14 +61,10 @@ class Task(Base):
     is_archived: Mapped[bool] = mapped_column(default=False)
     recurrence: Mapped[str] = mapped_column(default='none')
     recurrence_end: Mapped[str] = mapped_column(default='')
-    runrunit_id: Mapped[int | None] = mapped_column(nullable=True)
-    runrunit_board_id: Mapped[int | None] = mapped_column(nullable=True)
-    runrunit_task_title: Mapped[str] = mapped_column(default='')
-    runrunit_board_name: Mapped[str] = mapped_column(default='')
-    runrunit_origin: Mapped[str] = mapped_column(default='')
-    runrunit_last_synced_status: Mapped[str] = mapped_column(default='')
-    runrunit_status_error: Mapped[str] = mapped_column(default='')
-    runrunit_snapshot: Mapped[str] = mapped_column(default='')
+    # UTC timestamp of the moment the task reached "done"; empty while open.
+    completed_at: Mapped[str] = mapped_column(default='', server_default='')
+    # Manual order of the cards inside a Kanban column (lower first).
+    position: Mapped[int | None] = mapped_column(nullable=True)
 
 
 class ChecklistItem(Base):
@@ -125,40 +124,11 @@ class Entry(Base):
     hours: Mapped[float]
     note: Mapped[str]
     created_at: Mapped[str]
-    runrunit_synced_at: Mapped[str | None] = mapped_column(nullable=True)
-    runrunit_work_period_id: Mapped[int | None] = mapped_column(nullable=True)
-    runrunit_sync_attempted_at: Mapped[str | None] = mapped_column(nullable=True)
-    runrunit_sync_error: Mapped[str] = mapped_column(default='')
-
-
-class RunrunSettings(Base):
-    __tablename__ = 'runrunit_settings'
-    id: Mapped[int] = mapped_column(primary_key=True)
-    board_id: Mapped[int | None] = mapped_column(nullable=True)
-    board_name: Mapped[str] = mapped_column(default='')
-    last_sync_at: Mapped[str | None] = mapped_column(nullable=True)
-    mapped_user_id: Mapped[str] = mapped_column(default='')
-    mapped_user_name: Mapped[str] = mapped_column(default='')
-    auto_sync_hours: Mapped[bool] = mapped_column(default=False)
-
-
-class RunrunBoardMapping(Base):
-    __tablename__ = 'runrunit_board_mappings'
-    board_id: Mapped[int] = mapped_column(primary_key=True)
-    enabled: Mapped[bool] = mapped_column(default=False)
-    todo_stage_id: Mapped[int | None] = mapped_column(nullable=True)
-    doing_stage_id: Mapped[int | None] = mapped_column(nullable=True)
-    waiting_stage_id: Mapped[int | None] = mapped_column(nullable=True)
-    done_stage_id: Mapped[int | None] = mapped_column(nullable=True)
-
-
-class RunrunIntegrationLog(Base):
-    __tablename__ = 'runrunit_integration_logs'
-    id: Mapped[int] = mapped_column(primary_key=True)
-    operation: Mapped[str]
-    status: Mapped[str]
-    message: Mapped[str]
-    created_at: Mapped[str]
+    # Local calendar day the hours belong to (used by reports and daily review).
+    work_date: Mapped[str] = mapped_column(default='', server_default='')
+    # Real session boundaries when the entry comes from the timer (UTC).
+    started_at: Mapped[str | None] = mapped_column(nullable=True)
+    finished_at: Mapped[str | None] = mapped_column(nullable=True)
 
 
 class History(Base):
@@ -183,6 +153,8 @@ class WorkspaceSettings(Base):
     theme: Mapped[str]
     appearance: Mapped[str] = mapped_column(default='light')
     notifications_enabled: Mapped[bool] = mapped_column(default=True)
+    wip_limit: Mapped[int] = mapped_column(default=0, server_default='0')  # max tasks in "Fazendo"; 0 = no limit
+    timer_reminder_hours: Mapped[int] = mapped_column(default=3, server_default='3')  # warn about running timers; 0 = off
 
 
 class ActiveTimer(Base):
@@ -192,6 +164,8 @@ class ActiveTimer(Base):
     started_at: Mapped[str]
     elapsed_seconds: Mapped[float] = mapped_column(default=0)
     paused_at: Mapped[str | None] = mapped_column(nullable=True)
+    # First start of the session; started_at is reset on every resume.
+    session_started_at: Mapped[str] = mapped_column(default='', server_default='')
 
 
 task_label_index = Index('uq_task_label', TaskLabel.task_id, TaskLabel.label_id, unique=True)
@@ -214,6 +188,36 @@ def allocate_identifier(mapper, connection, target):
 
 event.listen(Task, 'before_insert', allocate_identifier)
 event.listen(Project, 'before_insert', allocate_identifier)
+
+
+def stamp_completion(target):
+    """Keep completed_at consistent with the status, whatever changed it."""
+    from sqlalchemy import inspect
+    session = inspect(target).session
+    if session and session.info.get('skip_task_history'):
+        return  # backup restore: keep the stored values exactly as they were
+    if target.status == 'done':
+        if not target.completed_at:
+            from datetime import datetime, timezone
+            target.completed_at = datetime.now(timezone.utc).isoformat()
+    elif target.completed_at:
+        target.completed_at = ''
+
+
+@event.listens_for(Task, 'before_insert')
+def task_before_insert(mapper, connection, target):
+    stamp_completion(target)
+    if target.position is None:
+        # New cards go to the end, as they did with the old local ordering.
+        allocated = connection.info.setdefault('board_allocated_ids', {})
+        highest = connection.scalar(select(func.max(Task.__table__.c.position))) or 0
+        target.position = max(highest, allocated.get('position', 0)) + 1
+        allocated['position'] = target.position
+
+
+@event.listens_for(Task, 'before_update')
+def task_before_update(mapper, connection, target):
+    stamp_completion(target)
 
 
 class TaskActivity(Base):
@@ -274,6 +278,7 @@ class JiraProjectLink(Base):
     site:Mapped[str]
     project_key:Mapped[str]
     project_id:Mapped[int]
+    epic_key:Mapped[str]=mapped_column(default='')
 
 class JiraPreferences(Base):
     __tablename__='jira_preferences'

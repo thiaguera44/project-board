@@ -47,7 +47,7 @@ class InterfacePreferencesInput(BaseModel):
         if len(values)!=len(set(values)) or any(value not in allowed for value in values):raise ValueError('Painéis inválidos.')
         return values
 
-    page: Literal['Dashboard', 'Projetos', 'Quadro Kanban', 'Calendário', 'Tarefas', 'Etiquetas', 'Horas registradas', 'Relatórios', 'Histórico', 'Arquivados', 'Lixeira', 'Integrações', 'Sincronizações', 'Revisão diária'] = 'Dashboard'
+    page: Literal['Dashboard', 'Projetos', 'Quadro Kanban', 'Calendário', 'Tarefas', 'Etiquetas', 'Horas registradas', 'Relatórios', 'Histórico', 'Arquivados', 'Lixeira', 'Integrações', 'Sincronizações', 'Revisão diária'] = 'Projetos'
     collapsed: bool = False
     query: str = Field(default='', max_length=200)
     project: str = Field(default='', max_length=20)
@@ -69,6 +69,8 @@ class SettingsInput(BaseModel):
     theme: Literal['azul','verde','roxo','terracota','grafite'] = 'azul'
     appearance: Literal['light','dark'] = 'light'
     notifications_enabled: bool = True
+    wip_limit: int = Field(default=0, ge=0, le=50)
+    timer_reminder_hours: int = Field(default=3, ge=0, le=24)
 
 class TimerInput(BaseModel): task_id: int
 class TaskDeadlineInput(BaseModel):
@@ -76,6 +78,16 @@ class TaskDeadlineInput(BaseModel):
 class ProjectInput(BaseModel):
     name: str = Field(min_length=1, max_length=120, pattern=r'.*\S.*')
     description: str = Field(default='', max_length=2000)
+    status: Literal['planned','active','waiting','done'] = 'active'
+    priority: Literal['critical','high','medium','low'] = 'medium'
+    start_date: date | None = None
+    due_date: date | None = None
+
+    @model_validator(mode='after')
+    def dates_in_order(self):
+        if self.start_date and self.due_date and self.due_date < self.start_date:
+            raise ValueError('O prazo do projeto deve ser igual ou posterior ao início.')
+        return self
 class TaskInput(BaseModel):
     title: str = Field(min_length=1, max_length=200, pattern=r'.*\S.*')
     project_id: int
@@ -107,36 +119,13 @@ class AttachmentInput(BaseModel):
 class RunrunCredentialsInput(BaseModel):
     app_key: str = Field(min_length=1, max_length=500, pattern=r'.*\S.*')
     user_token: str = Field(min_length=1, max_length=500, pattern=r'.*\S.*')
-class RunrunImportInput(BaseModel):
-    board_id: int = Field(gt=0)
-    board_name: str = Field(default='', max_length=200)
-    task_ids: list[int] | None = None
-    update_fields: list[Literal['title','status','due_date','estimated_hours','assignee','priority']] = ['title','status','due_date','estimated_hours','assignee','priority']
-class RunrunPreviewInput(BaseModel):
-    board_id: int = Field(gt=0)
-    include_completed: bool = False
-    incremental: bool = False
-class RunrunLinkInput(BaseModel):
-    task_id: int = Field(gt=0)
-    board_id: int = Field(gt=0)
-    board_name: str = Field(default='', max_length=200)
-    runrunit_task_id: int = Field(gt=0)
-class RunrunStatusMappingInput(BaseModel):
-    enabled: bool = False
-    todo_stage_id: int | None = Field(default=None,gt=0)
-    doing_stage_id: int | None = Field(default=None,gt=0)
-    waiting_stage_id: int | None = Field(default=None,gt=0)
-    done_stage_id: int | None = Field(default=None,gt=0)
-class RunrunUserMappingInput(BaseModel):
-    user_id: str = Field(default='',max_length=200)
-    user_name: str = Field(default='',max_length=200)
-class RunrunAutomationInput(BaseModel):
-    auto_sync_hours: bool = False
+class TaskOrderInput(BaseModel):
+    task_ids: list[int] = Field(min_length=1, max_length=5000)
 
 class BackupProject(BaseModel):
-    id: int = Field(gt=0); name: str = Field(min_length=1,max_length=120); description: str = Field(default='',max_length=2000); is_archived: bool = False; runrunit_id: int | None = None
+    id: int = Field(gt=0); name: str = Field(min_length=1,max_length=120); description: str = Field(default='',max_length=2000); is_archived: bool = False; status: Literal['planned','active','waiting','done'] = 'active'; priority: Literal['critical','high','medium','low'] = 'medium'; start_date: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$'); due_date: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$')
 class BackupTask(BaseModel):
-    id: int = Field(gt=0); title: str = Field(min_length=1,max_length=200); project_id: int = Field(gt=0); status: Literal['todo','doing','waiting','done']; priority: Literal['critical','high','medium','low']; assignee: str = Field(min_length=1,max_length=80); due_date: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$'); estimated_hours: float = Field(ge=0,le=100000); is_archived: bool = False; recurrence: Literal['none','daily','weekly','monthly'] = 'none'; recurrence_end: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$'); runrunit_id: int | None = None; runrunit_board_id: int | None = None; runrunit_task_title: str = ''; runrunit_board_name: str = ''; runrunit_origin: str = ''; runrunit_last_synced_status: str = ''; runrunit_status_error: str = ''; runrunit_snapshot: str = ''
+    id: int = Field(gt=0); title: str = Field(min_length=1,max_length=200); project_id: int = Field(gt=0); status: Literal['todo','doing','waiting','done']; priority: Literal['critical','high','medium','low']; assignee: str = Field(min_length=1,max_length=80); due_date: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$'); estimated_hours: float = Field(ge=0,le=100000); is_archived: bool = False; recurrence: Literal['none','daily','weekly','monthly'] = 'none'; recurrence_end: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$'); completed_at: str = ''; position: int | None = None
 class BackupChecklistItem(BaseModel):
     id: int = Field(gt=0); task_id: int = Field(gt=0); title: str = Field(min_length=1,max_length=200); is_done: bool = False; created_at: str
 class BackupComment(BaseModel):
@@ -148,11 +137,19 @@ class BackupTaskDependency(BaseModel): id: int = Field(gt=0); task_id: int = Fie
 class BackupAttachment(BaseModel):
     id: int = Field(gt=0); task_id: int = Field(gt=0); original_name: str = Field(min_length=1,max_length=255); stored_name: str = Field(min_length=1,max_length=255); size: int = Field(ge=0,le=20*1024*1024); created_at: str; content_base64: str = ''
 class BackupEntry(BaseModel):
-    id: int = Field(gt=0); task_id: int = Field(gt=0); task_title: str = Field(min_length=1,max_length=200); hours: float = Field(gt=0,le=24); note: str = Field(default='',max_length=1000); created_at: str; runrunit_synced_at: str | None = None; runrunit_work_period_id: int | None = None; runrunit_sync_attempted_at: str | None = None; runrunit_sync_error: str = ''
+    id: int = Field(gt=0); task_id: int = Field(gt=0); task_title: str = Field(min_length=1,max_length=200); hours: float = Field(gt=0,le=24); note: str = Field(default='',max_length=1000); created_at: str; work_date: str = Field(default='',pattern=r'^$|^\d{4}-\d{2}-\d{2}$'); started_at: str | None = None; finished_at: str | None = None
+    @model_validator(mode='after')
+    def local_work_date(self):
+        # Backups made before work_date existed: derive the local day once.
+        if not self.work_date:
+            from app.time_utils import local_date
+            try: self.work_date = local_date(self.created_at)
+            except ValueError: self.work_date = self.created_at[:10]
+        return self
 class BackupHistory(BaseModel):
     id: int = Field(gt=0); task_title: str = Field(min_length=1,max_length=200); old_status: Literal['todo','doing','waiting','done']; new_status: Literal['todo','doing','waiting','done']; created_at: str
 class BackupTimer(BaseModel):
-    id: int = Field(gt=0); task_id: int = Field(gt=0); started_at: str; elapsed_seconds: float = Field(ge=0); paused_at: str | None = None
+    id: int = Field(gt=0); task_id: int = Field(gt=0); started_at: str; elapsed_seconds: float = Field(ge=0); paused_at: str | None = None; session_started_at: str = ''
 
 class TrashSnapshot(BaseModel):
     task: BackupTask | None = None
@@ -230,6 +227,7 @@ class BackupJiraProject(BaseModel):
     site:str
     project_key:str=Field(pattern=r'^[A-Z][A-Z0-9_]*$')
     project_id:int=Field(gt=0)
+    epic_key:str=Field(default='',pattern=r'^$|^[A-Z][A-Z0-9_]*-[0-9]+$')
 class BackupJiraPreferences(BaseModel):
     id:Literal[1]=1
     content:str='{}'

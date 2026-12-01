@@ -6,7 +6,7 @@ const states:Record<string,string>={queued:'Na fila',running:'Em andamento',succ
 export default function SyncActivity({onOpen,onChanged,compact=false}:{compact?:boolean;onOpen:()=>void;onChanged:()=>Promise<void>}){
  const [jobs,setJobs]=useState<Job[]>([]),[error,setError]=useState('');
  useEffect(()=>{let active=true,timer:ReturnType<typeof setTimeout>|undefined;
-  async function load(){clearTimeout(timer);try{const rows=await apiRequest('/sync/jobs');if(!active)return;setJobs(Array.isArray(rows)?rows:[]);setError('')}catch(e){if(active)setError((e as Error).message)}finally{if(active)timer=setTimeout(()=>void load(),3000)}}
+  async function load(){clearTimeout(timer);try{const rows=await apiRequest('/sync/jobs');if(!active)return;setJobs(Array.isArray(rows)?rows.filter((job:Job)=>job.provider==='jira'):[]);setError('')}catch(e){if(active)setError((e as Error).message)}finally{if(active)timer=setTimeout(()=>void load(),3000)}}
   const finished=()=>{void load();void onChanged().catch(()=>{})};
   window.addEventListener('sync-job-created',load);window.addEventListener('sync-job-finished',finished);void load();
   return()=>{active=false;clearTimeout(timer);window.removeEventListener('sync-job-created',load);window.removeEventListener('sync-job-finished',finished)};

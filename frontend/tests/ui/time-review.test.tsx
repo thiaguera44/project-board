@@ -9,7 +9,7 @@ it('revisa uma data e envia somente a seleção disponível para o destino escol
  vi.spyOn(window,'confirm').mockReturnValue(true);const user=userEvent.setup(),edit=vi.fn();render(<DailyTimeReview onEdit={edit} onTask={vi.fn()} onChanged={vi.fn()}/>);
  await screen.findByText('Planejar · 1h');const date=screen.getByLabelText('Data do trabalho');fireEvent.change(date,{target:{value:'2026-10-01'}});
  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/time-review?date=2026-10-01'));
- await user.click(screen.getByRole('button',{name:'Selecionar disponíveis'}));expect(screen.getByRole('button',{name:'Enviar ao Jira (1)'})).toBeEnabled();expect(screen.getByRole('button',{name:'Enviar ao Runrun.it (0)'})).toBeDisabled();
+ await user.click(screen.getByRole('button',{name:'Selecionar disponíveis'}));expect(screen.getByRole('button',{name:'Enviar ao Jira (1)'})).toBeEnabled();expect(screen.queryByText(/Runrun\.it/)).not.toBeInTheDocument();
  await user.click(screen.getByRole('button',{name:'Enviar ao Jira (1)'}));await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/hours/send','POST',{entry_ids:[1]}));
  expect(screen.getAllByRole('button',{name:'Editar horas'})).toHaveLength(1);
 });

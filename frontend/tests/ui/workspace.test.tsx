@@ -18,16 +18,17 @@ beforeEach(()=>{
   if(path==='/board')return structuredClone(data);
   if(path==='/profile')return {display_name:'Ana'};
   if(path==='/settings')return {board_name:'Teste',theme:'azul',appearance:'light',notifications_enabled:false};
-  if(path==='/preferences')return {};
+  if(path==='/preferences')return {page:'Dashboard'};
   if(path.startsWith('/integrations/runrunit'))return {configured:false};
   if(path==='/integrations/jira')return {configured:false};
   if(path.startsWith('/integrations/jira/tasks'))return {link:null,pending:[],records:[]};
   if(path.startsWith('/tasks/')&&path.endsWith('/history'))return [];
   if(path==='/tasks/1'&&method==='PUT'){data.tasks[0]={...data.tasks[0],...body};return data.tasks[0];}
   if(path==='/entries'&&method==='POST'){const entry={id:1,task_title:'Entrega',created_at:body.work_date+'T12:00:00+00:00',...body};data.entries.push(entry);return entry;}
-  if(path==='/timer/start'){data.active_timers.push({task_id:body.task_id,started_at:new Date().toISOString(),elapsed_seconds:0,paused_at:null});return {};}
+  if(path==='/timers')return structuredClone(data.active_timers);
+  if(path==='/timer/start'){data.active_timers.push({task_id:body.task_id,started_at:new Date().toISOString(),elapsed_seconds:0,paused_at:null});return structuredClone(data.active_timers.at(-1));}
   const timer=path.match(/^\/timer\/(\d+)\/(pause|resume|stop)$/);
-  if(timer){const id=Number(timer[1]),row=data.active_timers.find(t=>t.task_id===id)!;if(timer[2]==='pause')row.paused_at=new Date().toISOString();else if(timer[2]==='resume')row.paused_at=null;else{data.active_timers=data.active_timers.filter(t=>t.task_id!==id);data.entries.push({id:1,task_id:id,task_title:'Entrega',hours:1/60,note:'Cronômetro',created_at:new Date().toISOString(),runrunit_synced_at:null,runrunit_work_period_id:null,runrunit_sync_attempted_at:null,runrunit_sync_error:''});}return {};}
+  if(timer){const id=Number(timer[1]),row=data.active_timers.find(t=>t.task_id===id)!;if(timer[2]==='pause')row.paused_at=new Date().toISOString();else if(timer[2]==='resume')row.paused_at=null;else{data.active_timers=data.active_timers.filter(t=>t.task_id!==id);data.entries.push({id:1,task_id:id,task_title:'Entrega',hours:1/60,note:'Cronômetro',created_at:new Date().toISOString()});}return structuredClone(row);}
   throw new Error(`Consulta não prevista no teste: ${method} ${path}`);
  });
 });
@@ -49,7 +50,7 @@ describe('Fluxos principais da interface',()=>{
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();expect(apiRequest).not.toHaveBeenCalledWith('/tasks/1','PUT',expect.anything());
  });
  it('registra horas em uma data anterior com minutos precisos',async()=>{
-  const user=await workspace();await user.click(screen.getAllByRole('button',{name:'Registrar horas'})[0]);
+  const user=await workspace();await user.click(screen.getAllByRole('button',{name:'Registrar horas de Entrega'})[0]);
   const dialog=screen.getByRole('dialog',{name:'Registrar horas'});
   await user.clear(within(dialog).getByRole('spinbutton',{name:'Horas'}));await user.type(within(dialog).getByRole('spinbutton',{name:'Horas'}),'1');
   await user.clear(within(dialog).getByRole('spinbutton',{name:'Minutos'}));await user.type(within(dialog).getByRole('spinbutton',{name:'Minutos'}),'30');
@@ -57,11 +58,16 @@ describe('Fluxos principais da interface',()=>{
   await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/entries','POST',expect.objectContaining({hours:1.5,work_date:'2026-09-30'})));
  });
  it('mantém cronômetros paralelos e permite pausar, retomar e parar somente um',async()=>{
-  const user=await workspace();await user.click(screen.getByRole('button',{name:'Quadro Kanban',exact:true}));
+  const user=await workspace();await user.click(within(screen.getByRole('navigation')).getByRole('button',{name:/^Tarefas/}));await user.click(screen.getByRole('button',{name:'Quadro Kanban',exact:true}));
   const card=(title:string)=>within(screen.getByRole('button',{name:title,exact:true}).closest('article')!);
   await user.click(card('Entrega').getByRole('button',{name:'Iniciar'}));await user.click(card('Revisão').getByRole('button',{name:'Iniciar'}));
   expect(card('Entrega').getByRole('button',{name:'Pausar'})).toBeInTheDocument();expect(card('Revisão').getByRole('button',{name:'Pausar'})).toBeInTheDocument();await user.click(card('Entrega').getByRole('button',{name:'Pausar'}));expect(card('Entrega').getByRole('button',{name:'Retomar'})).toBeInTheDocument();
-  await user.click(card('Entrega').getByRole('button',{name:'Retomar'}));await user.click(card('Entrega').getByRole('button',{name:/^Parar/}));
+  const desk=within(screen.getByRole('region',{name:'Cronômetros'}));
+  await user.click(desk.getByRole('button',{name:'Ver 2 cronômetros'}));
+  expect(desk.getByText('Revisão')).toBeInTheDocument();
+  await user.click(desk.getByRole('button',{name:'Retomar'}));
+  expect(vi.mocked(apiRequest).mock.calls.filter(([path])=>path==='/board')).toHaveLength(1);
+  await user.click(desk.getAllByRole('button',{name:'Parar e registrar'})[0]);
   expect(card('Entrega').getByRole('button',{name:'Iniciar'})).toBeInTheDocument();expect(card('Revisão').getByRole('button',{name:'Pausar'})).toBeInTheDocument();
  });
  it('filtra tarefas pela busca sem modificar o quadro',async()=>{

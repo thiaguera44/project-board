@@ -4,14 +4,13 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.task_rules import dependency_change_creates_cycle, next_recurrence_date
-from app.models import ActiveTimer, Attachment, ChecklistItem, History, Label, Project, Task, TaskComment, TaskDependency, TaskLabel
-from app.schemas import TaskInput, TaskDeadlineInput
+from app.models import ActiveTimer, Attachment, ChecklistItem, Label, Project, Task, TaskComment, TaskDependency, TaskLabel
+from app.schemas import TaskInput, TaskDeadlineInput, TaskOrderInput
 
 from app.trash_service import preserve_task
 from app.task_history import record_links
 from app import database as db
 from app.serialization import dump
-from app.routers.runrun import sync_one_runrun_status
 
 router = APIRouter()
 
@@ -43,13 +42,19 @@ def save_task(data,task_id=None):
         create_next = bool(task_id and row.status != 'done' and data.status == 'done' and data.recurrence != 'none')
         source_checklist = list(s.scalars(select(ChecklistItem).where(ChecklistItem.task_id==task_id))) if create_next else []
         status_changed=bool(task_id and row.status!=data.status)
-        if status_changed:
-            s.add(History(task_title=data.title,old_status=row.status,new_status=data.status,created_at=datetime.now(timezone.utc).isoformat()))
+        # Status moves are recorded by the task audit (task_activity); see workspace.movements.
+        finished_entry=None
         values=data.model_dump(); values.pop('label_ids',None); values.pop('dependency_ids',None)
         values['due_date']=data.due_date.isoformat() if data.due_date else ''
         values['recurrence_end']=data.recurrence_end.isoformat() if data.recurrence_end else ''
         for k,v in values.items(): setattr(row,k,v)
         s.add(row); s.flush()
+        if status_changed and data.status=='done':
+            # Rule: a finished task does not keep accumulating time.
+            timer=s.scalar(select(ActiveTimer).where(ActiveTimer.task_id==row.id))
+            if timer:
+                from app.routers.time_entries import finish_timer
+                finished_entry=finish_timer(s,timer,row)
         old_labels=sorted(link.label_id for link in s.scalars(select(TaskLabel).where(TaskLabel.task_id==row.id)))
         old_dependencies=sorted(link.depends_on_id for link in s.scalars(select(TaskDependency).where(TaskDependency.task_id==row.id)))
         record_links(s,row,'label_ids',old_labels,sorted(label_ids))
@@ -77,18 +82,28 @@ def save_task(data,task_id=None):
                 created_at=datetime.now(timezone.utc).isoformat()
                 s.add_all(ChecklistItem(task_id=next_task.id,title=item.title,is_done=False,created_at=created_at) for item in source_checklist)
         s.commit(); s.refresh(row);saved_id=row.id
+        finished_entry_id=finished_entry.id if finished_entry else None
         result={**dump(row),'label_ids':label_ids,'dependency_ids':dependency_ids}
+    if finished_entry_id:
+        from app.jira_service import auto_hours
+        auto_hours(finished_entry_id)
     if status_changed:
-        from app.sync_jobs import start
-        with Session(db.engine) as check:
-            saved=check.get(Task,saved_id)
-            if saved.runrunit_id:
-                try:start('runrun','status',{'task_id':saved_id})
-                except HTTPException:pass
         from app.jira_service import auto_status
         auto_status(saved_id)
         with Session(db.engine) as s: result.update(dump(s.get(Task,saved_id)))
     return result
+
+@router.put('/api/tasks/order')
+def reorder_tasks(data:TaskOrderInput):
+    """Persist the manual Kanban order: the listed tasks get positions 1..n."""
+    ids=list(dict.fromkeys(data.task_ids))
+    with Session(db.engine) as s:
+        rows={row.id:row for row in s.scalars(select(Task).where(Task.id.in_(ids)))}
+        if len(rows)!=len(ids): raise HTTPException(422,'Uma das tarefas informadas não existe.')
+        s.info['skip_task_history']=True  # ordering is not a content change
+        for index,task_id in enumerate(ids,start=1): rows[task_id].position=index
+        s.commit()
+    return {'ok':True,'count':len(ids)}
 
 @router.post('/api/tasks',status_code=201)
 def create_task(data:TaskInput): return save_task(data)

@@ -54,6 +54,8 @@ def export_backup():
                 'theme': settings.theme if settings else 'azul',
                 'appearance': settings.appearance if settings else 'light',
                 'notifications_enabled': settings.notifications_enabled if settings else True,
+                'wip_limit': settings.wip_limit if settings else 0,
+                'timer_reminder_hours': settings.timer_reminder_hours if settings else 3,
             },
             'projects': [dump(row) for row in s.scalars(select(Project).order_by(Project.id))],
             'tasks': [dump(row) for row in s.scalars(select(Task).order_by(Task.id))],
@@ -81,7 +83,7 @@ def restore_backup(data: BackupPayload):
     unique_ids(data.checklist_items, 'checklist'); unique_ids(data.comments, 'comentários'); unique_ids(data.attachments, 'anexos'); unique_ids(data.labels, 'etiquetas'); unique_ids(data.task_labels, 'vínculos de etiquetas'); unique_ids(data.task_dependencies, 'dependências')
     unique_ids(data.entries, 'horas'); unique_ids(data.history, 'histórico'); unique_ids(data.active_timers, 'cronômetros')
     unique_ids(data.jira_projects,'projetos Jira');unique_ids(data.jira_logs,'histórico Jira')
-    if len({(row.site,row.project_key) for row in data.jira_projects})!=len(data.jira_projects):raise HTTPException(422,'Projetos Jira duplicados no backup.')
+    if len({(row.site,row.project_key,row.epic_key) for row in data.jira_projects})!=len(data.jira_projects):raise HTTPException(422,'Projetos Jira duplicados no backup.')
     if len({row.task_id for row in data.jira_links})!=len(data.jira_links) or len({row.entry_id for row in data.jira_worklogs})!=len(data.jira_worklogs):
         raise HTTPException(422,'Vínculos ou envios Jira duplicados no backup.')
     unique_ids(data.trash_items, 'lixeira')

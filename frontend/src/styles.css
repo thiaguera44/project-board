@@ -123,6 +123,11 @@ nav .nav-group-toggle { width:100%; justify-content:space-between; font-size:10p
 .app .task-section-copy small { font-size:11px; }
 .app .page-heading { margin-bottom:24px; }
 .app .charts { grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); }
+.dashboard-widget { position: relative; }
+.dashboard-widget-controls { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 6px; }
+.app .dashboard-widget-controls button { display: grid; place-items: center; width: 28px; min-height: 28px; padding: 0; }
+.dashboard-grip { cursor: grab; touch-action: none; }
+.dashboard-grip:active { cursor: grabbing; }
 .app .stats { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
 .dashboard-customize { display:flex; justify-content:flex-end; margin-bottom:12px; }
 .layout-preferences { margin:20px 0; border:1px solid var(--line); border-radius:12px; padding:14px; }
@@ -174,6 +179,18 @@ nav .nav-group-toggle { width:100%; justify-content:space-between; font-size:10p
 .app .layout-widget { display:grid; grid-template-columns:minmax(0,1fr) 34px 34px; align-items:center; gap:8px; }
 .app .layout-widget button { width:34px; height:34px; padding:0; }
 .app .integration-card label.auto-sync-option { margin:16px 0; line-height:1.45; }
+
+.jira-hierarchy-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:14px 0; }
+.jira-hierarchy-filters label { display:grid; gap:6px; }
+.jira-preview-notice { display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin:14px 0; padding:12px 14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft); }
+.jira-preview-notice span { color:var(--muted); }
+.jira-release-batch { display:grid; gap:10px; margin:14px 0; padding:14px; border:1px solid var(--border); border-radius:12px; background:var(--surface-soft); }
+.jira-release-batch > div:first-child { display:grid; gap:3px; }
+.jira-release-batch span { color:var(--muted); font-size:.9rem; }
+.jira-parent-reference { margin:7px 0 0; color:var(--muted); font-size:12px; }
+.jira-epic-choice{display:flex;align-items:flex-start;gap:.7rem;margin:.8rem 0;padding:.85rem;border:1px solid var(--border);border-radius:12px;background:var(--surface-soft)}
+.jira-epic-choice input{margin-top:.2rem}.jira-epic-choice span{display:grid;gap:.25rem}.jira-epic-choice small{color:var(--muted);line-height:1.4}
+@media(max-width:640px) { .jira-hierarchy-filters { grid-template-columns:1fr; } }
 
 /* Design system: shared tokens and predictable, comfortable work surfaces. */
 .app {

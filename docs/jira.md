@@ -17,7 +17,7 @@ Os worklogs são sempre registrados pela conta Atlassian conectada.
 
 ## Importação com revisão
 
-A organização usa projetos Jira, adaptando a seleção de quadros do Runrun.it.
+A organização usa projetos e tarefas do Jira como fonte da integração.
 Busque o projeto por nome ou chave e clique Preparar prévia. É possível incluir
 concluídas, ver apenas novas ou alteradas, buscar na lista e selecionar tarefas.
 A consulta de importação percorre todas as páginas; não importa uma lista truncada.
@@ -67,8 +67,7 @@ Registros manuais permanecem disponíveis para revisão e envio.
 
 São enviados segundos, data e observação como worklog da conta conectada.
 A estimativa restante é preservada. A data usa o fuso salvo; registros manuais
-com data são armazenados às 12:00 UTC pelo board. Runrun.it e Jira mantêm
-controles de envio independentes. O quadro inclui Horas pendentes no Jira nos filtros salvos.
+com data são armazenados às 12:00 UTC pelo board. O quadro inclui Horas pendentes no Jira nos filtros salvos.
 
 Envios confirmados não se repetem. Rejeições explícitas permitem tentar novamente.
 Falhas de rede ou respostas ambíguas aparecem como Conferir no Jira e bloqueiam
@@ -102,6 +101,16 @@ conhecem as horas enviadas posteriormente.
 Os refinamentos foram verificados com API simulada e prévia local isolada.
 Permissões e workflows dos novos recursos ainda dependem do teste na conta real.
 
+## Épicos e hierarquia
+
+A importação oferece a opção **Criar um projeto local para cada épico**. Quando ativada, o épico selecionado vira um projeto no Project Board e suas tarefas filhas são agrupadas nele. Tarefas sem um épico identificável permanecem no projeto Jira geral. Se uma tarefa já tiver sido importada, ela é movida para o projeto do épico sem recriar o registro nem perder horas, checklist, comentários ou anexos.
+
+A busca e a prévia de importação consultam também o tipo do item e seu pai no
+Jira. A interface mostra a referência do pai e permite filtrar a prévia por
+épico/pai ou por tipo de item. A importação continua usando o projeto local já
+associado e não move tarefas existentes automaticamente. Essa escolha preserva
+os vínculos, horas e organização local enquanto a hierarquia é revisada.
+
 ## Documentação consultada
 
 - https://developer.atlassian.com/cloud/jira/platform/basic-auth-for-rest-apis/
@@ -112,8 +121,8 @@ Permissões e workflows dos novos recursos ainda dependem do teste na conta real
 
 ## Central e revisão diária
 
-Sincronizações reúne o histórico local de Jira e Runrun.it. Revisão diária permite
-selecionar horas por data e enviá-las somente ao destino escolhido. Envios,
+Sincronizações reúne o histórico local do Jira. Revisão diária permite
+selecionar horas por data e enviá-las ao Jira. Envios,
 importações e conferências executam em segundo plano, com fila e progresso.
 O painel de operações recentes pode ser expandido em qualquer tela.
 O histórico de jobs é local e não integra o backup de dados de trabalho.

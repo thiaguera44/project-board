@@ -20,3 +20,13 @@ export async function apiRequest(path:string,method='GET',body?:unknown){
  window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:job.state==='partial'?'Operação concluída com observações. Confira as sincronizações.':'Sincronização concluída.'}));
  return job.result;
 }
+
+/** Sends a file as the raw request body (no base64 inflation, streamed to disk by the API). */
+export async function apiUpload(path:string,file:Blob,name:string){
+ let response:Response;
+ try{response=await fetch('/api'+path+'?name='+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file})}
+ catch{throw new Error('Sem conexão com o aplicativo. Verifique se ele está aberto e tente novamente.')}
+ if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(typeof error?.detail==='string'?error.detail:'Não foi possível enviar o arquivo.')}
+ window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:'Operação concluída.'}));
+ return response.json();
+}

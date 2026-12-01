@@ -3,7 +3,7 @@ import type { SavedFilter } from './taskFilters';
 import { apiRequest } from './api';
 
 export type Preferences = { navGroups:Record<string,boolean>;favorites:string[];cardFields:Record<string,boolean>;cardMode:'compact'|'detailed';density:'compact'|'comfortable';dashboardHidden:string[];dashboardOrder:string[]; assigneeFilter:string; specialFilter:string; savedFilters:SavedFilter[]; page:string; collapsed:boolean; query:string; project:string; priority:string; status:string; labelFilter:string; calendarView:'month'|'week'; sections:Record<string,boolean> };
-const defaults:Preferences = {navGroups:{},favorites:[],cardFields:{assignee:true,due:true,estimate:false,labels:true,integrations:true,checklist:true,comments:true},cardMode:'detailed',density:'comfortable',dashboardHidden:[],dashboardOrder:[],assigneeFilter:'',specialFilter:'',savedFilters:[],page:'Dashboard',collapsed:false,query:'',project:'',priority:'',status:'',labelFilter:'',calendarView:'month',sections:{}};
+const defaults:Preferences = {navGroups:{},favorites:[],cardFields:{assignee:true,due:true,estimate:false,labels:true,integrations:true,checklist:true,comments:true},cardMode:'detailed',density:'comfortable',dashboardHidden:[],dashboardOrder:[],assigneeFilter:'',specialFilter:'',savedFilters:[],page:'Projetos',collapsed:false,query:'',project:'',priority:'',status:'',labelFilter:'',calendarView:'month',sections:{}};
 const Context = createContext<{values:Preferences;set:<K extends keyof Preferences>(key:K,value:SetStateAction<Preferences[K]>)=>void}>({values:defaults,set:()=>{}});
 
 export function InterfacePreferencesProvider({children}:{children:ReactNode}) {

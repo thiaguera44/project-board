@@ -9,12 +9,13 @@ import test_jira
 class SyncCenterTests(unittest.TestCase):
     def setUp(self):test_jira.JiraTests.setUp(self)
     def tearDown(self):test_jira.JiraTests.tearDown(self)
-    def test_combines_providers_locally_and_preserves_independent_states(self):
+    def test_shows_only_jira_state_from_local_history(self):
         with Session(db.engine) as s:
-            task=s.get(Task,self.task['id']);task.runrunit_id=42
+            task=s.get(Task,self.task['id'])
             s.add(JiraWorklog(entry_id=self.entry['id'],task_id=task.id,site=self.remote.site,issue_key='ION-123',state='uncertain',attempted_at='2026-10-07'));s.commit()
         result=overview();hours=[r for r in result['rows'] if r['kind']=='hours']
-        self.assertEqual({r['provider']:r['state'] for r in hours},{'jira':'uncertain','runrun':'pending'})
+        self.assertEqual({r['provider']:r['state'] for r in hours},{'jira':'uncertain'})
+        self.assertEqual([provider['id'] for provider in result['providers']],['jira'])
         self.remote.issue.assert_called_once() # only the link made in setUp
         self.remote.add_worklog.assert_not_called()
         self.assertFalse(next(r for r in hours if r['provider']=='jira')['sendable'])

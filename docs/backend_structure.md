@@ -34,7 +34,6 @@ em `main` para compatibilidade com os testes e chamadas existentes.
 
 - `routers/backup.py`: exportação, validação e restauração.
 
-- `routers/runrun.py`: importação, vínculos e sincronização com Runrun.it.
 
 
 

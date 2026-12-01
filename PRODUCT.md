@@ -16,7 +16,7 @@ Facilitar a leitura, as ações frequentes e o acompanhamento do trabalho.
 
 ## Capabilities and Constraints
 
-Preservar os fluxos existentes de projetos, Kanban, calendário, horas, relatórios e integrações Jira e Runrun.it. React, TypeScript, Vite e API Python; execução web e aplicativo desktop.
+Preservar os fluxos existentes de projetos, Kanban, calendário, horas, relatórios e integração Jira. React, TypeScript, Vite e API Python; execução web e aplicativo desktop.
 
 ## Product Principles
 

@@ -1,4 +1,4 @@
-export type SyncOperation={provider:'jira'|'runrun';operation:string;data:Record<string,unknown>};
+export type SyncOperation={provider:'jira';operation:string;data:Record<string,unknown>};
 // Preserve callers' endpoint contracts while moving long operations to the queue.
 export function syncOperation(path:string,method:string,body?:unknown):SyncOperation|null {
  const data=(body||{}) as Record<string,unknown>,url=new URL(path,'http://local');
@@ -11,13 +11,6 @@ export function syncOperation(path:string,method:string,body?:unknown):SyncOpera
   if(match&&method==='POST')return {provider:'jira',operation:match[2],data:{task_id:Number(match[1])}};
   if(method==='POST'&&path.endsWith('/hours/send'))return {provider:'jira',operation:'hours',data};
   if(method==='POST'&&path.endsWith('/statuses/send'))return {provider:'jira',operation:'status',data};
- }
- if(path.startsWith('/integrations/runrunit/')&&method==='POST'){
-  if(path.endsWith('/preview')||path.endsWith('/import'))return {provider:'runrun',operation:path.endsWith('/preview')?'preview':'import',data};
-  const match=path.match(/\/tasks\/(\d+)\/sync-hours$/);
-  if(match)return {provider:'runrun',operation:'hours',data:{task_id:Number(match[1])}};
-  if(path.endsWith('/sync-hours')||path.endsWith('/retry-hours'))return {provider:'runrun',operation:'hours',data:{...data,retry_only:path.endsWith('/retry-hours')}};
-  if(path.endsWith('/sync-statuses'))return {provider:'runrun',operation:'status',data};
  }
  return null;
 }

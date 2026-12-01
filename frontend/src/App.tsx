@@ -1,18 +1,12 @@
 import FeedbackToast from './FeedbackToast';
 import FilterPanel from './FilterPanel';
-import { widgets } from './LayoutPreferences';
 import DashboardWidget from './DashboardWidget';
 import ProgressiveTasks from './ProgressiveTasks';
-import DailyTimeReview from './DailyTimeReview';
-import SyncActivity from './SyncActivity';
-import SyncCenter from './SyncCenter';
-import { JiraSettings } from './JiraIntegration';
 import SavedFiltersPanel from './SavedFiltersPanel';
 import { matchesTaskFilter } from './taskFilters';
-import TrashPage from './TrashPage';
 import ModalFrame from './ModalFrame';
 import { useInterfacePreference } from './InterfacePreferences';
-import useTimerClock from './useTimerClock';
+import TimerDesk from './TimerDesk';
 import ArchivedPage from './ArchivedPage';
 import ProjectsPage from './ProjectsPage';
 import TaskTable from './TaskTable';
@@ -25,22 +19,34 @@ import { apiRequest } from './api';
 import { ProfileModal, SettingsModal, type UpdateInfo } from './WorkspaceModals';
 import { filterReportEntries, reportComparisons, reportCsv, reportDailyHours, reportOverdueTasks } from './report';
 import { getDeadlineAlerts } from './deadlines';
-import ReportsPage from './ReportsPage';
 import LabelsPage from './LabelsPage';
 import KanbanTaskCard from './KanbanTaskCard';
-import CalendarPage from './CalendarPage';
-import RunrunIntegrationPage from './RunrunIntegrationPage';
 import { chartColors as colors, clockTime, deadlineLabel, defaultSettings, emptyBoard as empty, formatDate as fmt, initials, priorities, recurrences, statuses } from './boardConfig';
 import type { ActiveTimer, Attachment as TaskAttachment, Board, BoardLabel, ChecklistItem, Entry, Project, Settings, Task, TaskComment } from './types';
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import useBoardIndex from './useBoardIndex';
+import useTimerSync from './useTimerSync';
+import useShortcuts, { shortcutList } from './useShortcuts';
+import { apiUpload } from './api';
+// Pages that are rarely opened load on demand, so the first screen starts faster.
+const DailyTimeReview=lazy(()=>import('./DailyTimeReview'));
+const SyncCenter=lazy(()=>import('./SyncCenter'));
+const JiraSettings=lazy(()=>import('./JiraIntegration').then(module=>({default:module.JiraSettings})));
+const TrashPage=lazy(()=>import('./TrashPage'));
+const ReportsPage=lazy(()=>import('./ReportsPage'));
+const CalendarPage=lazy(()=>import('./CalendarPage'));
+const onDemand=(content:ReactNode)=><Suspense fallback={<div className="panel" role="status">Carregando…</div>}>{content}</Suspense>;
+const taskTitleOrder = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 import { FolderKanban, Columns3, ListTodo, Clock3, History, Plus, ArrowUpRight, ChevronRight, X, Trash2, Pencil, Check, CircleCheck, Play, PlayCircle, Pause, Square, AlertTriangle, Download, Upload, Archive, ArchiveRestore, BellRing, MessageSquare, Paperclip, ExternalLink, Tags, Repeat2 } from 'lucide-react';
 type NativeApi={save_csv?:(name:string,content:string)=>Promise<boolean>;save_pdf?:(name:string,content:string)=>Promise<boolean>;show_timer?:()=>Promise<boolean>;save_backup?:(name:string,content:string)=>Promise<boolean>;load_backup?:()=>Promise<string|null>;open_attachment?:(storedName:string)=>Promise<boolean>;check_update?:()=>Promise<UpdateInfo>;install_update?:(url:string,version:string,digest:string)=>Promise<UpdateInfo>};
 const nativeApi=()=>(window as Window & {pywebview?:{api?:NativeApi}}).pywebview?.api;
 export default function App(){
- const [board,setBoard]=useState<Board>(empty),[page,setPage]=useInterfacePreference('page'),[query,setQuery]=useInterfacePreference('query'),[project,setProject]=useInterfacePreference('project'),[priority,setPriority]=useInterfacePreference('priority'),[status,setStatus]=useInterfacePreference('status'),[labelFilter,setLabelFilter]=useInterfacePreference('labelFilter'),[modal,setModal]=useState<EditorState|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[collapsed,setCollapsed]=useInterfacePreference('collapsed');
+ const [board,setBoard]=useState<Board>(empty),[page,setRawPage]=useInterfacePreference('page'),[query,setQuery]=useInterfacePreference('query'),[project,setProject]=useInterfacePreference('project'),[priority,setPriority]=useInterfacePreference('priority'),[status,setStatus]=useInterfacePreference('status'),[labelFilter,setLabelFilter]=useInterfacePreference('labelFilter'),[modal,setModal]=useState<EditorState|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[collapsed,setCollapsed]=useInterfacePreference('collapsed');
  const [assigneeFilter,setAssigneeFilter]=useInterfacePreference('assigneeFilter'),[specialFilter,setSpecialFilter]=useInterfacePreference('specialFilter');
  const [filtersOpen,setFiltersOpen]=useState(false);
- const [density]=useInterfacePreference('density'),[dashboardHidden]=useInterfacePreference('dashboardHidden'),[dashboardOrder]=useInterfacePreference('dashboardOrder');
+ const [jiraImportOpen,setJiraImportOpen]=useState(false);
+ const [alphabeticalTasks,setAlphabeticalTasks]=useState(false);
+  const [density]=useInterfacePreference('density');
  const currentFilter={query,project,priority,status,labelFilter,assigneeFilter,specialFilter};
  const applyFilter=(filter:typeof currentFilter)=>{setQuery(filter.query);setProject(filter.project);setPriority(filter.priority);setStatus(filter.status);setLabelFilter(filter.labelFilter);setAssigneeFilter(filter.assigneeFilter);setSpecialFilter(filter.specialFilter)};
  const [profileName,setProfileName]=useState(''),[profileOpen,setProfileOpen]=useState(false),[profileBusy,setProfileBusy]=useState(false),[profileError,setProfileError]=useState('');
@@ -49,15 +55,34 @@ export default function App(){
  const [checklistDraft,setChecklistDraft]=useState('');
  const [commentDraft,setCommentDraft]=useState('');
  const [notificationsOpen,setNotificationsOpen]=useState(false);
+ const [shortcutsOpen,setShortcutsOpen]=useState(false);
  const [newTaskDate,setNewTaskDate]=useState('');
- const timerSeconds=useTimerClock(board.active_timers);
  const [updateInfo,setUpdateInfo]=useState<UpdateInfo>({status:'idle'});
- async function refresh(){try{const [nextBoard,profile,nextSettings]=await Promise.all([apiRequest('/board'),apiRequest('/profile'),apiRequest('/settings')]);setBoard(nextBoard);setProfileName(profile.display_name);setSettings(nextSettings);document.title=nextSettings.board_name;if(!profile.display_name)setProfileOpen(true);setError('')}catch{setError('Não foi possível conectar à API. Inicie o backend e tente novamente.')}finally{setLoading(false)}}
- useEffect(()=>{void refresh()},[]);
+ async function loadAll(){try{const [nextBoard,profile,nextSettings]=await Promise.all([apiRequest('/board'),apiRequest('/profile'),apiRequest('/settings')]);setBoard(nextBoard);setProfileName(profile.display_name);setSettings(nextSettings);document.title=nextSettings.board_name;if(!profile.display_name)setProfileOpen(true);setError('')}catch{setError('Não foi possível conectar à API. Inicie o backend e tente novamente.')}finally{setLoading(false)}}
+ // After a change only the board can differ: profile and settings have their own save flows.
+ const refresh=useCallback(async()=>{try{setBoard(await apiRequest('/board'));setError('')}catch{setError('Não foi possível conectar à API. Inicie o backend e tente novamente.')}},[]);
+ useEffect(()=>{void loadAll()},[]);
  useEffect(()=>{void checkForUpdate(false)},[]);
- useEffect(()=>{if(modal||profileOpen||settingsOpen)return;let active=true;const interval=window.setInterval(()=>{void apiRequest('/board').then(next=>{if(active)setBoard(next)}).catch(()=>{})},5000);return()=>{active=false;window.clearInterval(interval)}},[modal,profileOpen,settingsOpen]);
+ useEffect(()=>{
+  if(loading)return;
+  let saved:unknown;
+  try{saved=JSON.parse(localStorage.getItem('kanban-card-order')||'null')}catch{saved=null}
+  if(!Array.isArray(saved)){return}
+  const known=new Set(board.tasks.map(task=>task.id));
+  const ids=saved.filter((id):id is number=>Number.isInteger(id)&&known.has(id));
+  const done=()=>{try{localStorage.removeItem('kanban-card-order')}catch{/* storage unavailable */}};
+  if(!ids.length){done();return}
+  void apiRequest('/tasks/order','PUT',{task_ids:[...ids,...board.tasks.map(task=>task.id).filter(id=>!ids.includes(id))]}).then(()=>{done();return refresh()}).catch(()=>{/* retried on next start */});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[loading]);
+ useTimerSync(board,setBoard,loading||busy);
  useEffect(()=>{if(loading)return;if(project&&!board.projects.some(item=>String(item.id)===project))setProject('');if(labelFilter&&!board.labels.some(item=>String(item.id)===labelFilter))setLabelFilter('')},[loading,board.projects,board.labels,project,labelFilter]);
+ useEffect(()=>{if(specialFilter==='pending_runrun')setSpecialFilter('')},[specialFilter,setSpecialFilter]);
  useEffect(()=>{setChecklistDraft('');setCommentDraft('')},[modal?.task?.id]);
+ const setPage=(next:string)=>{if(next===page)return;const reduced=typeof window.matchMedia==='function'&&window.matchMedia('(prefers-reduced-motion: reduce)').matches;const transition=(document as Document&{startViewTransition?:(update:()=>void)=>unknown}).startViewTransition;if(!reduced&&transition)transition.call(document,()=>setRawPage(next));else setRawPage(next)};
+ const taskArea=page==='Tarefas'||page==='Quadro Kanban';
+ const hoursArea=page==='Horas registradas'||page==='Revisão diária';
+ useEffect(()=>{const stage=document.querySelector<HTMLElement>('.main>main');if(!stage)return;stage.classList.remove('page-arriving');const frame=requestAnimationFrame(()=>stage.classList.add('page-arriving'));const timer=window.setTimeout(()=>stage.classList.remove('page-arriving'),720);return()=>{cancelAnimationFrame(frame);window.clearTimeout(timer)}},[page]);
  async function saveProfile(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   const display_name=String(new FormData(e.currentTarget).get('display_name')||'').trim();
@@ -73,32 +98,84 @@ export default function App(){
   const theme=String(data.get('theme')) as Settings['theme'];
   const appearance=String(data.get('appearance')) as Settings['appearance'];
   const notifications_enabled=data.get('notifications_enabled')==='on';
+  const wip_limit=Math.max(0,Math.min(50,Math.round(Number(data.get('wip_limit'))||0)));
+  const timer_reminder_hours=Math.max(0,Math.min(24,Math.round(Number(data.get('timer_reminder_hours'))||0)));
   if(!board_name){setSettingsError('Informe o nome do quadro.');return;}
   setSettingsBusy(true);setSettingsError('');
-  try{const saved=await apiRequest('/settings','PUT',{board_name,theme,appearance,notifications_enabled});setSettings(saved);document.title=saved.board_name;setSettingsOpen(false)}
+  try{const saved=await apiRequest('/settings','PUT',{board_name,theme,appearance,notifications_enabled,wip_limit,timer_reminder_hours});setSettings(saved);document.title=saved.board_name;setSettingsOpen(false)}
   catch(e){setSettingsError((e as Error).message)}finally{setSettingsBusy(false)}
  }
  async function mutate(path:string,method:string,body?:unknown){setBusy(true);try{await apiRequest(path,method,body);await refresh();setModal(null)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const today=new Date().toLocaleDateString('en-CA');
  const tasks=board.tasks.filter(t=>matchesTaskFilter(t,board,currentFilter,profileName,today));
- const taskHours=(id:number)=>board.entries.filter(e=>e.task_id===id).reduce((s,e)=>s+e.hours,0);
+ if(alphabeticalTasks)tasks.sort((a,b)=>taskTitleOrder.compare(a.title,b.title));
+ const index=useBoardIndex(board);
+ const wipLimit=settings.wip_limit||0;
+ const doingCount=board.tasks.filter(task=>task.status==='doing').length;
+ const wipExceeded=wipLimit>0&&doingCount>wipLimit;
+ const taskHours=(id:number)=>index.hoursByTask.get(id)||0;
  const totalHours=tasks.reduce((s,t)=>s+taskHours(t.id),0);
  const deadlineAlerts=getDeadlineAlerts(board.tasks,today);
  const overdue=tasks.filter(t=>t.due_date&&t.due_date<today&&t.status!=='done').length;
  const done=tasks.filter(t=>t.status==='done').length;
- const projectName=(id:number)=>board.projects.find(p=>p.id===id)?.name||'Projeto';
- const timerForTask=(taskId:number)=>board.active_timers.find(timer=>timer.task_id===taskId);
- const checklistForTask=(taskId:number)=>board.checklist_items.filter(item=>item.task_id===taskId);
- const commentsForTask=(taskId:number)=>board.comments.filter(item=>item.task_id===taskId);
- const attachmentsForTask=(taskId:number)=>board.attachments.filter(item=>item.task_id===taskId);
- const pendingDependencies=(task:Task)=>task.dependency_ids.map(id=>board.tasks.find(item=>item.id===id)).filter(item=>item&&item.status!=='done') as Task[];
+ const noItems:never[]=[];
+ const projectName=(id:number)=>index.projectsById.get(id)?.name||'Projeto';
+ const timerForTask=(taskId:number)=>index.timersByTask.get(taskId);
+ const checklistForTask=(taskId:number)=>index.checklistByTask.get(taskId)||noItems;
+ const commentsForTask=(taskId:number)=>index.commentsByTask.get(taskId)||noItems;
+ const attachmentsForTask=(taskId:number)=>index.attachmentsByTask.get(taskId)||noItems;
+ const pendingDependencies=(task:Task)=>task.dependency_ids.map(id=>index.tasksById.get(id)).filter(item=>item&&item.status!=='done') as Task[];
  function newTask(s='todo',dueDate=''){if(!board.projects.length){setModal({kind:'project'});return}setNewTaskDate(dueDate);setModal({kind:'task',status:s})}
- function move(t:Task,s:string){if(t.status!==s)void mutate('/tasks/'+t.id,'PUT',{...t,status:s,due_date:t.due_date||null})}
- function startTimer(t:Task){void mutate('/timer/start','POST',{task_id:t.id})}
- function pauseTimer(taskId:number){void mutate('/timer/'+taskId+'/pause','POST')}
- function resumeTimer(taskId:number){void mutate('/timer/'+taskId+'/resume','POST')}
+ async function move(t:Task,s:string){
+  if(t.status===s)return;
+  // Soft WIP limit: warn, but the decision stays with the user.
+  if(s==='doing'&&wipLimit&&doingCount>=wipLimit&&!confirm(`A coluna Fazendo já tem ${doingCount} ${doingCount===1?'tarefa':'tarefas'} (limite: ${wipLimit}). Mover mesmo assim?`))return;
+  // Optimistic: the card changes column at once; the server answer then confirms or reverts it.
+  const previous=board;
+  setBoard(current=>({...current,tasks:current.tasks.map(item=>item.id===t.id?{...item,status:s}:item)}));
+  setError('');
+  try{await apiRequest('/tasks/'+t.id,'PUT',{...t,status:s,due_date:t.due_date||null,recurrence_end:t.recurrence_end||null});await refresh()}
+  catch(e){setBoard(previous);setError((e as Error).message)}
+ }
+ // board.tasks arrives sorted by the saved position; this rank keeps that order inside each column.
+ const cardRanks=new Map(board.tasks.map((task,position)=>[task.id,position]));
+ async function reorderCard(source:number,target:number){
+  if(source===target)return;
+  const next=board.tasks.map(task=>task.id);
+  const destination=next.indexOf(target);
+  next.splice(next.indexOf(source),1);
+  next.splice(destination,0,source);
+  const byId=index.tasksById,previous=board;
+  setBoard(current=>({...current,tasks:next.map(id=>byId.get(id)!).filter(Boolean)}));
+  setAlphabeticalTasks(false);
+  try{await apiRequest('/tasks/order','PUT',{task_ids:next})}
+  catch(e){setBoard(previous);setError((e as Error).message)}
+ }
+ async function updateTimer(path:string,body?:{task_id:number}){
+  setBusy(true);
+  setError('');
+  try{
+   const timer:ActiveTimer=await apiRequest(path,'POST',body);
+   setBoard(current=>{
+    const exists=current.active_timers.some(item=>item.task_id===timer.task_id);
+    const active_timers=exists?current.active_timers.map(item=>item.task_id===timer.task_id?{...item,...timer}:item):[...current.active_timers,timer];
+    return {...current,active_timers};
+   });
+  }catch(e){setError((e as Error).message)}
+  finally{setBusy(false)}
+ }
+ function startTimer(t:Task){void updateTimer('/timer/start',{task_id:t.id})}
+ function pauseTimer(taskId:number){void updateTimer('/timer/'+taskId+'/pause')}
+ function resumeTimer(taskId:number){void updateTimer('/timer/'+taskId+'/resume')}
  function stopTimer(taskId:number){void mutate('/timer/'+taskId+'/stop','POST')}
  function discardTimer(taskId:number){if(confirm('Descartar o tempo deste cronômetro sem registrar horas?'))void mutate('/timer/'+taskId,'DELETE')}
+ useShortcuts({
+  disabled:loading||Boolean(modal)||profileOpen||settingsOpen||notificationsOpen||shortcutsOpen,
+  onNewTask:()=>newTask(),
+  onSearch:()=>document.querySelector<HTMLInputElement>('input[aria-label="Buscar projetos e tarefas"]')?.focus(),
+  onHelp:()=>setShortcutsOpen(true),
+  onToggleTimer:id=>{const timer=timerForTask(id),task=index.tasksById.get(id);if(!timer){if(task)startTimer(task)}else if(timer.paused_at)resumeTimer(id);else pauseTimer(id)},
+ });
  const reportEntries=filterReportEntries(board.entries,board.tasks,reportFrom,reportTo,reportProject);
  async function exportReport(){
   const content=reportCsv(reportEntries,board.tasks,board.projects);
@@ -147,7 +224,7 @@ export default function App(){
   let backup:unknown;
   try{backup=JSON.parse(content)}catch{throw new Error('O arquivo selecionado não contém um backup JSON válido.')}
   if(!confirm('Restaurar este backup? Os dados atuais serão substituídos pelos dados do arquivo.'))return;
-  await apiRequest('/backup/restore','POST',backup);await refresh();setSettingsOpen(false);
+  await apiRequest('/backup/restore','POST',backup);await loadAll();setSettingsOpen(false);
  }
  async function importBackup(){
   setSettingsBusy(true);setSettingsError('');
@@ -180,7 +257,7 @@ export default function App(){
  async function addAttachment(taskId:number,file:File){
   if(file.size>20*1024*1024){setError('O anexo ultrapassa o limite de 20 MB.');return}
   setBusy(true);setError('');
-  try{const dataUrl=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file)});await apiRequest('/tasks/'+taskId+'/attachments','POST',{original_name:file.name,content_base64:dataUrl.split(',')[1]||''});await refresh()}
+  try{await apiUpload('/tasks/'+taskId+'/attachments/upload',file,file.name);await refresh()}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function openAttachment(attachment:TaskAttachment){
@@ -194,7 +271,7 @@ export default function App(){
   e.preventDefault();
   const d=Object.fromEntries(new FormData(e.currentTarget));
   if(modal?.kind==='project'){
-   await mutate('/projects'+(modal.project?'/'+modal.project.id:''),modal.project?'PUT':'POST',d);
+   await mutate('/projects'+(modal.project?'/'+modal.project.id:''),modal.project?'PUT':'POST',{...d,start_date:d.start_date||null,due_date:d.due_date||null});
    return;
   }
   if(modal?.kind==='label'){
@@ -210,39 +287,44 @@ export default function App(){
  }
 
  const selectProject=<select aria-label="Filtrar por projeto" value={project} onChange={e=>setProject(e.target.value)}><option value="">Todos os projetos</option>{board.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>;
- const taskTable=<TaskTable resetKey={JSON.stringify(currentFilter)+profileName} tasks={tasks} projectName={projectName} taskHours={taskHours} onEdit={task=>setModal({kind:'task',task})}/>;
- return <div className={collapsed?'app collapsed':'app'} data-density={density} data-theme={settings.theme} data-mode={settings.appearance}><AppSidebar savedFilters={null} page={page} boardName={settings.board_name} profileName={profileName} taskCount={board.tasks.length} labels={board.labels} priority={priority} status={status} labelFilter={labelFilter} onPage={setPage} onCustomize={()=>{setSettingsError('');setSettingsOpen(true)}} onProfile={()=>{setProfileError('');setProfileOpen(true)}} onPriority={setPriority} onStatus={setStatus} onLabel={setLabelFilter} onClear={()=>{setPriority('');setStatus('');setProject('');setLabelFilter('');setQuery('');setAssigneeFilter('');setSpecialFilter('')}} initials={initials}/><div className="main"><AppHeader activity={<SyncActivity compact onOpen={()=>setPage('Sincronizações')} onChanged={refresh}/>} onFilters={()=>setFiltersOpen(true)} filterCount={Object.values(currentFilter).filter(Boolean).length} page={page} query={query} profileName={profileName} alertCount={deadlineAlerts.length} collapsed={collapsed} initials={initials} onQuery={setQuery} onToggle={()=>setCollapsed(!collapsed)} onNotifications={()=>setNotificationsOpen(true)} onProfile={()=>{setProfileError('');setProfileOpen(true)}}/><main><FeedbackToast/>{Object.values(currentFilter).some(Boolean)&&<div className="active-filter-chips" aria-label="Filtros de tarefas ativos">{Object.entries(currentFilter).filter(([,value])=>value).map(([key,value])=>{const names:Record<string,string>={query:`Busca: ${value}`,project:board.projects.find(p=>String(p.id)===value)?.name||value,priority:priorities[value]||value,status:statuses[value]||value,labelFilter:board.labels.find(l=>String(l.id)===value)?.name||value,assigneeFilter:`Responsável: ${value}`,specialFilter:{mine:'Minhas tarefas',overdue:'Atrasadas',pending_runrun:'Horas Runrun.it',pending_jira:'Horas Jira'}[value]||value};return <button key={key} aria-label={`Remover filtro ${names[key]}`} onClick={()=>applyFilter({...currentFilter,[key]:''})}>{names[key]}<X size={12}/></button>})}</div>}{filtersOpen&&<FilterPanel board={board} filter={currentFilter} onChange={applyFilter} onClose={()=>setFiltersOpen(false)}/>}<div className="page-heading"><div><h1>{page==='Dashboard'?'Tudo sob controle.':page}</h1><p>{page==='Dashboard'?'Seus projetos, prioridades e próximos passos em um só lugar.':page==='Arquivados'?'Itens guardados, preservados e prontos para restaurar.':page==='Integrações'?'Conecte seu quadro a outros serviços.':'Organize seu trabalho e acompanhe cada etapa.'}</p></div>{page!=='Arquivados'&&page!=='Relatórios'&&page!=='Integrações'&&page!=='Sincronizações'&&page!=='Revisão diária'&&<button className="primary" onClick={()=>page==='Projetos'?setModal({kind:'project'}):page==='Horas registradas'?setModal({kind:'hours'}):page==='Relatórios'?void exportReport():page==='Etiquetas'?setModal({kind:'label'}):newTask()} disabled={loading || (page==='Horas registradas'&&!board.tasks.length) || (page==='Relatórios'&&!reportEntries.length)}>{page==='Relatórios'?<Download size={16}/>:<Plus size={16}/>} {page==='Projetos'?'Novo projeto':page==='Horas registradas'?'Registrar horas':page==='Relatórios'?'Exportar CSV':page==='Etiquetas'?'Nova etiqueta':'Nova tarefa'}</button>}</div>{updateInfo.status==='ok'&&updateInfo.available&&<div className="update-banner"><div><strong>Nova versão {updateInfo.latest_version} disponível</strong><span>Atualize o aplicativo para receber as melhorias mais recentes.</span></div>{updateInfo.download_ready?<button className="primary" onClick={()=>void installUpdate()}><Download size={15}/> Baixar e instalar</button>:updateInfo.release_url&&<button onClick={()=>window.open(updateInfo.release_url,'_blank')}><ExternalLink size={15}/> Abrir no GitHub</button>}</div>}{error&&<div role="alert" className="error">{error}<button onClick={()=>void refresh()}>Tentar novamente</button></div>}{loading?<div className="empty">Carregando seu workspace…</div>:<>
+ const taskTable=<TaskTable busy={busy} onStart={startTimer} onHours={task=>setModal({kind:'hours',task})} hasTimer={id=>Boolean(timerForTask(id))} resetKey={JSON.stringify(currentFilter)+profileName} tasks={tasks} projectName={projectName} taskHours={taskHours} onEdit={task=>setModal({kind:'task',task})}/>;
+ return <div className={collapsed?'app collapsed':'app'} data-density={density} data-theme={settings.theme} data-mode={settings.appearance}><AppSidebar savedFilters={null} page={page} boardName={settings.board_name} profileName={profileName} taskCount={board.tasks.length} labels={board.labels} priority={priority} status={status} labelFilter={labelFilter} onPage={setPage} onCustomize={()=>{setSettingsError('');setSettingsOpen(true)}} onProfile={()=>{setProfileError('');setProfileOpen(true)}} onPriority={setPriority} onStatus={setStatus} onLabel={setLabelFilter} onClear={()=>{setPriority('');setStatus('');setProject('');setLabelFilter('');setQuery('');setAssigneeFilter('');setSpecialFilter('')}} initials={initials}/><div className="main"><AppHeader timers={<TimerDesk reminderHours={settings.timer_reminder_hours??3} timers={board.active_timers} tasks={board.tasks} busy={busy} onPause={pauseTimer} onResume={resumeTimer} onStop={stopTimer} onDiscard={discardTimer} onFloat={()=>void openFloatingTimer()}/>} onFilters={()=>setFiltersOpen(true)} filterCount={Object.values(currentFilter).filter(Boolean).length} page={taskArea?'Tarefas':hoursArea?'Horas':page} query={query} profileName={profileName} alertCount={deadlineAlerts.length} collapsed={collapsed} initials={initials} onQuery={setQuery} onToggle={()=>setCollapsed(!collapsed)} onNotifications={()=>setNotificationsOpen(true)} onProfile={()=>{setProfileError('');setProfileOpen(true)}}/><main><FeedbackToast/>{Object.values(currentFilter).some(Boolean)&&<div className="active-filter-chips" aria-label="Filtros de tarefas ativos">{Object.entries(currentFilter).filter(([,value])=>value).map(([key,value])=>{const names:Record<string,string>={query:`Busca: ${value}`,project:board.projects.find(p=>String(p.id)===value)?.name||value,priority:priorities[value]||value,status:statuses[value]||value,labelFilter:board.labels.find(l=>String(l.id)===value)?.name||value,assigneeFilter:`Responsável: ${value}`,specialFilter:{mine:'Minhas tarefas',overdue:'Atrasadas',pending_runrun:'Horas Runrun.it',pending_jira:'Horas Jira'}[value]||value};return <button key={key} aria-label={`Remover filtro ${names[key]}`} onClick={()=>applyFilter({...currentFilter,[key]:''})}>{names[key]}<X size={12}/></button>})}</div>}{filtersOpen&&<FilterPanel alphabetical={alphabeticalTasks} onAlphabeticalChange={setAlphabeticalTasks} board={board} filter={currentFilter} onChange={applyFilter} onClose={()=>setFiltersOpen(false)}/>}<div className="page-heading"><div><h1>{page==='Dashboard'?'Tudo sob controle.':taskArea?'Tarefas':hoursArea?'Horas':page}</h1><p>{page==='Dashboard'?'Seus projetos, prioridades e próximos passos em um só lugar.':page==='Arquivados'?'Itens guardados, preservados e prontos para restaurar.':page==='Integrações'?'Conecte seu quadro a outros serviços.':'Organize seu trabalho e acompanhe cada etapa.'}</p></div><div className="workspace-page-actions">{page==='Projetos'&&<button type="button" onClick={()=>setJiraImportOpen(true)}>Importar do Jira</button>}{page!=='Arquivados'&&page!=='Relatórios'&&page!=='Integrações'&&page!=='Sincronizações'&&<button className="primary" onClick={()=>page==='Projetos'?setModal({kind:'project'}):hoursArea?setModal({kind:'hours'}):page==='Relatórios'?void exportReport():page==='Etiquetas'?setModal({kind:'label'}):newTask()} disabled={loading || (hoursArea&&!board.tasks.length) || (page==='Relatórios'&&!reportEntries.length)}>{page==='Relatórios'?<Download size={16}/>:<Plus size={16}/>} {page==='Projetos'?'Novo projeto':hoursArea?'Registrar horas':page==='Relatórios'?'Exportar CSV':page==='Etiquetas'?'Nova etiqueta':'Nova tarefa'}</button>}</div></div>{updateInfo.status==='ok'&&updateInfo.available&&<div className="update-banner"><div><strong>Nova versão {updateInfo.latest_version} disponível</strong><span>Atualize o aplicativo para receber as melhorias mais recentes.</span></div>{updateInfo.download_ready?<button className="primary" onClick={()=>void installUpdate()}><Download size={15}/> Baixar e instalar</button>:updateInfo.release_url&&<button onClick={()=>window.open(updateInfo.release_url,'_blank')}><ExternalLink size={15}/> Abrir no GitHub</button>}</div>}{error&&<div role="alert" className="error">{error}<button onClick={()=>void refresh()}>Tentar novamente</button></div>}{loading?<div className="empty">Carregando seu workspace…</div>:<>
  {(page==='Dashboard')&&<>{deadlineAlerts.length>0&&<button className="deadline-banner" onClick={()=>setNotificationsOpen(true)}><span className="deadline-banner-icon"><BellRing size={18}/></span><span><strong>{deadlineAlerts.length} {deadlineAlerts.length===1?'prazo precisa':'prazos precisam'} da sua atenção</strong><small>{deadlineAlerts.filter(item=>item.kind==='overdue').length?`${deadlineAlerts.filter(item=>item.kind==='overdue').length} em atraso · `:''}Clique para ver os detalhes.</small></span><ChevronRight size={17}/></button>}<div className="dashboard-customize"><button className="secondary" onClick={()=>setSettingsOpen(true)}>Personalizar Dashboard</button></div><div className="stats">{[
- ['Projetos ativos',new Set(tasks.filter(t=>t.status!=='done').map(t=>t.project_id)).size,FolderKanban,'blue','Com tarefas em aberto'],['Concluídas',done,CircleCheck,'green','Tarefas finalizadas'],['Em andamento',tasks.filter(t=>t.status==='doing').length,Play,'amber','Trabalho em progresso'],['Em aguardo',tasks.filter(t=>t.status==='waiting').length,Clock3,'purple','Aguardando próximo passo'],['Horas registradas',formatDuration(totalHours),Clock3,'blue','Total nas tarefas filtradas'],['Atrasadas',overdue,AlertTriangle,'red','Tarefas fora do prazo']
- ].filter(([label])=>!dashboardHidden.includes(String(label))).sort((a,b)=>{const rank=(name:string)=>dashboardOrder.includes(name)?dashboardOrder.indexOf(name):dashboardOrder.length+widgets.indexOf(name);return rank(String(a[0]))-rank(String(b[0]))}).map(([label,value,Icon,tone,caption])=>{const I=Icon as typeof Clock3;return <section className="stat" key={String(label)}><div className="stat-top"><span>{String(label)}</span><div className={'stat-icon '+tone}><I size={17}/></div></div><strong>{String(value)}</strong><small>{String(caption)}</small></section>})}</div><div className="charts"><DashboardWidget name="Tarefas por prioridade"><section className="panel"><div className="section-heading"><h3>Tarefas por prioridade</h3><span className="subtle">Visão atual</span></div><div className="priority-chart"><div className="donut" style={{background:tasks.length?`conic-gradient(${Object.keys(priorities).map((p,i,arr)=>{const start=arr.slice(0,i).reduce((s,k)=>s+tasks.filter(t=>t.priority===k).length,0)/tasks.length*100;const end=start+tasks.filter(t=>t.priority===p).length/tasks.length*100;return `${colors[i]} ${start}% ${end}%`}).join(',')})`:'#eef1f4'}}><div><strong>{tasks.length}</strong><span>tarefas</span></div></div><div className="legend">{Object.entries(priorities).map(([k,v],i)=><div key={k}><span style={{background:colors[i]}}/>{v}<strong>{tasks.filter(t=>t.priority===k).length}</strong></div>)}</div></div></section></DashboardWidget><DashboardWidget name="Horas por projeto"><section className="panel"><div className="section-heading"><h3>Horas por projeto</h3><Clock3 size={16}/></div><div className="bars">{board.projects.filter(p=>(!project||p.id===Number(project))&&tasks.some(t=>t.project_id===p.id)).slice(0,5).map(p=>{const hours=tasks.filter(t=>t.project_id===p.id).reduce((s,t)=>s+taskHours(t.id),0);return <div className="bar-column" key={p.id}><span>{formatDuration(hours)}</span><div style={{height:Math.max(3,hours/Math.max(totalHours,1)*110)}}/><small title={p.name}>{p.name}</small></div>})}{!tasks.length&&<p className="subtle">Registre horas para acompanhar seus projetos.</p>}</div></section></DashboardWidget><DashboardWidget name="Progresso do trabalho"><section className="panel progress-panel"><div className="section-heading"><h3>Progresso do trabalho</h3><ArrowUpRight size={17}/></div><div className="progress-number">{tasks.length?Math.round(done/tasks.length*100):0}<span>%</span><small>das tarefas concluídas</small></div><div className="progress-track"><div style={{width:`${tasks.length?done/tasks.length*100:0}%`}}/></div><div className="progress-summary"><span><i/>{done} concluídas</span><span>{tasks.length-done} em aberto</span></div></section></DashboardWidget></div></>}
- {(page==='Dashboard'||page==='Quadro Kanban')&&<section className="panel kanban-panel">
-  <div className="section-heading"><div className="title-with-icon"><Columns3 size={18}/><h3>Quadro Kanban</h3><span className="subtle">{tasks.length} tarefas</span></div><div className="kanban-header-actions"><button onClick={()=>void openFloatingTimer()}><Clock3 size={14}/> Janela flutuante</button>{selectProject}</div></div>
-  {!!board.active_timers.length&&<div className="timer-list">
-   <strong className="timer-list-title"><Clock3 size={16}/> Cronômetros ({board.active_timers.length})</strong>
-   {board.active_timers.map(timer=><div className={'timer-banner'+(timer.paused_at?' paused':'')} key={timer.task_id}>
-    <div><strong>{board.tasks.find(t=>t.id===timer.task_id)?.title||'Tarefa'}</strong><span>{clockTime(timerSeconds(timer))}{timer.paused_at?' · Pausado':''}</span></div>
-    <div className="timer-actions">
-     {timer.paused_at?<button disabled={busy} onClick={()=>resumeTimer(timer.task_id)}><PlayCircle size={13}/> Retomar</button>:<button disabled={busy} onClick={()=>pauseTimer(timer.task_id)}><Pause size={13}/> Pausar</button>}
-     <button disabled={busy} onClick={()=>stopTimer(timer.task_id)}><Square size={13}/> Parar e registrar</button>
-     <button disabled={busy} onClick={()=>discardTimer(timer.task_id)}>Descartar</button>
-    </div>
-   </div>)}
-  </div>}
-  <div className="kanban">{Object.entries(statuses).map(([k,v])=><div className={'column '+k} key={k} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const t=board.tasks.find(t=>t.id===Number(e.dataTransfer.getData('text/plain')));if(t&&!busy)move(t,k)}}><div className="column-heading"><span className="status-dot"/>{v}<span className="count">{tasks.filter(t=>t.status===k).length}</span><button className="icon-button" aria-label={'Adicionar tarefa em '+v} onClick={()=>newTask(k)}><Plus size={14}/></button></div><ProgressiveTasks items={tasks.filter(t=>t.status===k)} step={5} resetKey={JSON.stringify(currentFilter)+profileName} label={v}>{visible=><div className="cards">{visible.map(t=><KanbanTaskCard key={t.id} task={t} projectName={projectName(t.project_id)} labels={board.labels} checklist={checklistForTask(t.id)} commentCount={commentsForTask(t.id).length} pending={pendingDependencies(t)} timer={timerForTask(t.id)} timerSeconds={timerForTask(t.id)?timerSeconds(timerForTask(t.id)!):0} busy={busy} onEdit={()=>setModal({kind:'task',task:t})} onHours={()=>setModal({kind:'hours',task:t})} onStart={()=>startTimer(t)} onPause={()=>pauseTimer(t.id)} onResume={()=>resumeTimer(t.id)} onStop={()=>stopTimer(t.id)}/>)}{!tasks.some(t=>t.status===k)&&<div className="column-empty">Arraste uma tarefa para cá</div>}</div>}</ProgressiveTasks><button className="add-task" onClick={()=>newTask(k)}><Plus size={14}/> Adicionar tarefa</button></div>)}</div>
+ ['Projetos ativos',board.projects.filter(p=>(!project||String(p.id)===project)&&(p.status||'active')!=='done'&&p.status!=='waiting').length,FolderKanban,'blue',`${board.projects.filter(p=>p.status==='waiting').length} em aguardo · ${board.projects.filter(p=>p.status==='done').length} concluídos`],['Concluídas',done,CircleCheck,'green','Tarefas finalizadas'],['Em andamento',tasks.filter(t=>t.status==='doing').length,Play,'amber','Trabalho em progresso'],['Em aguardo',tasks.filter(t=>t.status==='waiting').length,Clock3,'purple','Aguardando próximo passo'],['Horas registradas',formatDuration(totalHours),Clock3,'blue','Total nas tarefas filtradas'],['Atrasadas',overdue,AlertTriangle,'red','Tarefas fora do prazo']
+ ].map(([label,value,Icon,tone,caption])=>{const I=Icon as typeof Clock3;return <DashboardWidget name={String(label)} key={String(label)}><section className="stat"><div className="stat-top"><span>{String(label)}</span><div className={'stat-icon '+tone}><I size={17}/></div></div><strong>{String(value)}</strong><small>{String(caption)}</small></section></DashboardWidget>})}</div><div className="charts"><DashboardWidget name="Tarefas por prioridade"><section className="panel"><div className="section-heading"><h3>Tarefas por prioridade</h3><span className="subtle">Visão atual</span></div><div className="priority-chart"><div className="donut" style={{background:tasks.length?`conic-gradient(${Object.keys(priorities).map((p,i,arr)=>{const start=arr.slice(0,i).reduce((s,k)=>s+tasks.filter(t=>t.priority===k).length,0)/tasks.length*100;const end=start+tasks.filter(t=>t.priority===p).length/tasks.length*100;return `${colors[i]} ${start}% ${end}%`}).join(',')})`:'#eef1f4'}}><div><strong>{tasks.length}</strong><span>tarefas</span></div></div><div className="legend">{Object.entries(priorities).map(([k,v],i)=><div key={k}><span style={{background:colors[i]}}/>{v}<strong>{tasks.filter(t=>t.priority===k).length}</strong></div>)}</div></div></section></DashboardWidget><DashboardWidget name="Horas por projeto"><section className="panel"><div className="section-heading"><h3>Horas por projeto</h3><Clock3 size={16}/></div><div className="bars">{board.projects.filter(p=>(!project||p.id===Number(project))&&tasks.some(t=>t.project_id===p.id)).slice(0,5).map(p=>{const hours=tasks.filter(t=>t.project_id===p.id).reduce((s,t)=>s+taskHours(t.id),0);return <div className="bar-column" key={p.id}><span>{formatDuration(hours)}</span><div style={{height:Math.max(3,hours/Math.max(totalHours,1)*110)}}/><small title={p.name}>{p.name}</small></div>})}{!tasks.length&&<p className="subtle">Registre horas para acompanhar seus projetos.</p>}</div></section></DashboardWidget><DashboardWidget name="Progresso do trabalho"><section className="panel progress-panel"><div className="section-heading"><h3>Progresso do trabalho</h3><ArrowUpRight size={17}/></div><div className="progress-number">{tasks.length?Math.round(done/tasks.length*100):0}<span>%</span><small>das tarefas concluídas</small></div><div className="progress-track"><div style={{width:`${tasks.length?done/tasks.length*100:0}%`}}/></div><div className="progress-summary"><span><i/>{done} concluídas</span><span>{tasks.length-done} em aberto</span></div></section></DashboardWidget></div></>}
+ {taskArea&&<div className="workspace-view-switch" role="group" aria-label="Visão de tarefas">
+  <button type="button" aria-pressed={page==='Tarefas'} onClick={()=>setPage('Tarefas')}>Lista</button>
+  <button type="button" aria-pressed={page==='Quadro Kanban'} onClick={()=>setPage('Quadro Kanban')}>Quadro Kanban</button>
+ </div>}
+ {hoursArea&&<div className="workspace-view-switch" role="group" aria-label="Visão de horas">
+  <button type="button" aria-pressed={page==='Horas registradas'} onClick={()=>setPage('Horas registradas')}>Lançamentos</button>
+  <button type="button" aria-pressed={page==='Revisão diária'} onClick={()=>setPage('Revisão diária')}>Revisão diária</button>
+  <button type="button" disabled={busy} onClick={()=>void refresh()}>Atualizar horas</button>
+ </div>}
+ {page==='Quadro Kanban'&&<section className="panel kanban-panel">
+  <div className="section-heading"><div className="title-with-icon"><Columns3 size={18}/><h3>Quadro Kanban</h3><span className="subtle">{tasks.length} tarefas</span></div><div className="kanban-header-actions">{selectProject}</div></div>
+  <div className="kanban">{Object.entries(statuses).map(([k,v])=>{const column=tasks.filter(t=>t.status===k);if(!alphabeticalTasks)column.sort((a,b)=>cardRanks.get(a.id)!-cardRanks.get(b.id)!);return <div className={'column '+k+(k==='doing'&&wipExceeded?' over-limit':'')} key={k} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const t=board.tasks.find(t=>t.id===Number(e.dataTransfer.getData('text/plain')));if(!t||busy)return;if(t.status!==k){move(t,k);return}const target=(e.target as HTMLElement).closest<HTMLElement>("[data-kanban-task]");const targetId=Number(target?.dataset.kanbanTask);if(column.some(task=>task.id===targetId))reorderCard(t.id,targetId)}}><div className="column-heading"><span className="status-dot"/>{v}<span className={'count'+(k==='doing'&&wipExceeded?' over-limit':'')} title={k==='doing'&&wipLimit?`Limite de ${wipLimit} tarefas em andamento`:undefined}>{tasks.filter(t=>t.status===k).length}{k==='doing'&&wipLimit?`/${wipLimit}`:''}</span><button className="icon-button" aria-label={'Adicionar tarefa em '+v} onClick={()=>newTask(k)}><Plus size={14}/></button></div><ProgressiveTasks items={column} step={5} resetKey={JSON.stringify(currentFilter)+profileName} label={v}>{visible=><div className="cards">{visible.map(t=><KanbanTaskCard key={t.id} spentHours={taskHours(t.id)} task={t} onUp={column.indexOf(t)>0?()=>reorderCard(t.id,column[column.indexOf(t)-1].id):undefined} onDown={column.indexOf(t)<column.length-1?()=>reorderCard(t.id,column[column.indexOf(t)+1].id):undefined} projectName={projectName(t.project_id)} labels={board.labels} checklist={checklistForTask(t.id)} commentCount={commentsForTask(t.id).length} pending={pendingDependencies(t)} timer={timerForTask(t.id)} busy={busy} onEdit={()=>setModal({kind:'task',task:t})} onHours={()=>setModal({kind:'hours',task:t})} onStart={()=>startTimer(t)} onPause={()=>pauseTimer(t.id)} onResume={()=>resumeTimer(t.id)} onStop={()=>stopTimer(t.id)}/>)}{!tasks.some(t=>t.status===k)&&<div className="column-empty">Arraste uma tarefa para cá</div>}</div>}</ProgressiveTasks><button className="add-task" onClick={()=>newTask(k)}><Plus size={14}/> Adicionar tarefa</button></div>})}</div>
  </section>}
  {(page==='Dashboard'||page==='Tarefas')&&<section className="panel tasks-panel"><div className="section-heading"><div><h3>{page==='Dashboard'?'Tarefas e próximos prazos':'Todas as tarefas'}</h3><p className="subtle">Acompanhe o que precisa da sua atenção.</p></div>{page==='Dashboard'?<button className="text-button link" onClick={()=>setPage('Tarefas')}>Ver todas as tarefas <ArrowUpRight size={14}/></button>:selectProject}</div>{taskTable}</section>}
  {page==='Projetos'&&<ProjectsPage board={board} query={query} setProject={setProject} setPage={setPage} setModal={setModal} mutate={mutate}/>}
- {page==='Calendário'&&<CalendarPage allTasks={board.tasks} busy={busy} onReschedule={async(task,date)=>{setBusy(true);try{await apiRequest('/tasks/'+task.id+'/deadline','PATCH',{due_date:date});await refresh()}finally{setBusy(false)}}} tasks={tasks} projects={board.projects} onEdit={task=>setModal({kind:'task',task})} onCreate={date=>newTask('todo',date)}/>}
+ {jiraImportOpen&&<ModalFrame labelledBy="jira-import-title" onClose={()=>setJiraImportOpen(false)}>
+  <section className="modal task-modal">
+   <div className="section-heading"><h2 id="jira-import-title">Importar do Jira</h2><button type="button" className="icon-button" aria-label="Fechar importação" onClick={()=>setJiraImportOpen(false)}><X size={20}/></button></div>
+   {onDemand(<JiraSettings importOnly onChanged={refresh}/>)}
+  </section>
+ </ModalFrame>}
+ {page==='Calendário'&&onDemand(<CalendarPage allTasks={board.tasks} busy={busy} onReschedule={async(task,date)=>{setBusy(true);try{await apiRequest('/tasks/'+task.id+'/deadline','PATCH',{due_date:date});await refresh()}finally{setBusy(false)}}} tasks={tasks} projects={board.projects} onEdit={task=>setModal({kind:'task',task})} onCreate={date=>newTask('todo',date)}/>)}
  {page==='Etiquetas'&&<LabelsPage labels={board.labels} tasks={board.tasks} onCreate={()=>setModal({kind:'label'})} onEdit={label=>setModal({kind:'label',label})} onDelete={label=>{if(confirm('Excluir esta etiqueta? Ela será removida das tarefas.'))void mutate('/labels/'+label.id,'DELETE')}}/>}
  {page==='Horas registradas'&&<HoursPage entries={board.entries} tasks={[...board.tasks,...board.archived_tasks]} projects={[...board.projects,...board.archived_projects]} onEdit={entry=>setModal({kind:'hours',entry})} onDelete={entry=>{if(confirm('Excluir este registro de horas?'))void mutate('/entries/'+entry.id,'DELETE')}}/>}
- {page==='Relatórios'&&<ReportsPage entries={board.entries} tasks={board.tasks} projects={board.projects} from={reportFrom} to={reportTo} project={reportProject} onFrom={setReportFrom} onTo={setReportTo} onProject={setReportProject} onExportCsv={()=>void exportReport()} onExportPdf={()=>void exportPdfReport()}/>}
+ {page==='Relatórios'&&onDemand(<ReportsPage entries={board.entries} tasks={board.tasks} projects={board.projects} from={reportFrom} to={reportTo} project={reportProject} onFrom={setReportFrom} onTo={setReportTo} onProject={setReportProject} onExportCsv={()=>void exportReport()} onExportPdf={()=>void exportPdfReport()}/>)}
  {page==='Histórico'&&<HistoryPage history={board.history}/>}
- {page==='Revisão diária'&&<DailyTimeReview onEdit={entry=>setModal({kind:'hours',entry})} onTask={id=>{const task=board.tasks.find(t=>t.id===id);if(task)setModal({kind:'task',task})}} onChanged={refresh}/>}
- {page==='Sincronizações'&&<SyncCenter onTask={id=>{const task=board.tasks.find(t=>t.id===id);if(task)setModal({kind:'task',task})}} onSettings={()=>setPage('Integrações')} onChanged={refresh}/>}
- {page==='Integrações'&&<><JiraSettings onChanged={refresh}/><RunrunIntegrationPage onImported={refresh}/></>}
- {page==='Lixeira'&&<TrashPage onChanged={refresh}/>}
+ {page==='Revisão diária'&&onDemand(<DailyTimeReview entries={board.entries} onEdit={entry=>setModal({kind:'hours',entry})} onTask={id=>{const task=board.tasks.find(t=>t.id===id);if(task)setModal({kind:'task',task})}} onChanged={refresh}/>)}
+ {page==='Sincronizações'&&onDemand(<SyncCenter onTask={id=>{const task=board.tasks.find(t=>t.id===id);if(task)setModal({kind:'task',task})}} onSettings={()=>setPage('Integrações')} onChanged={refresh}/>)}
+ {page==='Integrações'&&onDemand(<JiraSettings onChanged={refresh}/>)}
+ {page==='Lixeira'&&onDemand(<TrashPage onChanged={refresh}/>)}
  {page==='Arquivados'&&<ArchivedPage board={board} busy={busy} projectName={projectName} mutate={mutate}/>} </>}<footer>Um passo de cada vez. Um projeto de cada vez.<span>{settings.board_name} © {new Date().getFullYear()}</span></footer></main></div>
  {modal&&<WorkspaceEditorModal key={`${modal.kind}-${modal.task?.id||modal.project?.id||modal.entry?.id||modal.label?.id||"new"}`} modal={modal} board={board} busy={busy} error={error} project={project} profileName={profileName} today={today} newTaskDate={newTaskDate} setModal={setModal} submit={submit} refresh={refresh} mutate={mutate} checklistForTask={checklistForTask} attachmentsForTask={attachmentsForTask} commentsForTask={commentsForTask} checklistDraft={checklistDraft} setChecklistDraft={setChecklistDraft} commentDraft={commentDraft} setCommentDraft={setCommentDraft} addChecklistItem={addChecklistItem} updateChecklistItem={updateChecklistItem} removeChecklistItem={removeChecklistItem} addAttachment={addAttachment} openAttachment={openAttachment} removeAttachment={removeAttachment} addComment={addComment} removeComment={removeComment}/>}
+ {shortcutsOpen&&<ModalFrame labelledBy="shortcuts-title" onClose={()=>setShortcutsOpen(false)}><section className="modal"><div className="section-heading"><h2 id="shortcuts-title">Atalhos de teclado</h2><button className="icon-button" aria-label="Fechar" data-close-modal onClick={()=>setShortcutsOpen(false)}><X size={20}/></button></div><dl className="shortcut-list">{shortcutList.map(([key,text])=><Fragment key={key}><dt><kbd>{key}</kbd></dt><dd>{text}</dd></Fragment>)}</dl><p className="subtle">Os atalhos não funcionam enquanto você digita em um campo ou com uma janela aberta.</p></section></ModalFrame>}
  {notificationsOpen&&<ModalFrame labelledBy="notifications-title" onClose={()=>setNotificationsOpen(false)}><section className="modal deadline-modal" ><div className="section-heading"><div><h2 id="notifications-title">Avisos de prazo</h2><p className="subtle">Tarefas vencidas ou com prazo nos próximos três dias.</p></div><button className="icon-button" aria-label="Fechar" onClick={()=>setNotificationsOpen(false)}><X size={20}/></button></div>{deadlineAlerts.length?deadlineAlerts.map(alert=><button className={'deadline-row '+alert.kind} key={alert.task.id} onClick={()=>{setNotificationsOpen(false);setModal({kind:'task',task:alert.task})}}><span className="deadline-status"><AlertTriangle size={15}/></span><span><strong>{alert.task.title}</strong><small>{projectName(alert.task.project_id)} · {fmt(alert.task.due_date)}</small></span><b>{deadlineLabel(alert.days)}</b><ChevronRight size={15}/></button>):<div className="empty"><CircleCheck size={28}/><h3>Nenhum prazo próximo</h3><p>As tarefas concluídas e sem prazo não geram avisos.</p></div>}</section></ModalFrame>} <ProfileModal open={profileOpen} name={profileName} busy={profileBusy} error={profileError} onClose={()=>setProfileOpen(false)} onSubmit={saveProfile}/>
  <SettingsModal open={settingsOpen} settings={settings} busy={settingsBusy} error={settingsError} update={updateInfo} onClose={()=>setSettingsOpen(false)} onSubmit={saveSettings} onBackup={()=>void exportBackup()} onRestore={()=>void importBackup()} onCheckUpdate={()=>void checkForUpdate()} onInstallUpdate={()=>void installUpdate()}/>
  </div>

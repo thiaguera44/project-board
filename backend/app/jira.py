@@ -8,7 +8,9 @@ from time import monotonic
 from urllib.parse import urlsplit, urlencode
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 from urllib.error import HTTPError, URLError
-from app.runrunit import CredentialStore
+from app.credentials import CredentialStore
+
+ISSUE_FIELDS = ['summary','status','project','duedate','timeoriginalestimate','assignee','priority','updated','issuetype','parent']
 
 class JiraError(Exception):
     def __init__(self,message,rejected=False):
@@ -46,7 +48,39 @@ class JiraClient:
     def test(self): return self.request('/myself')
     def issue(self,key):
         if not re.fullmatch(r'[A-Z][A-Z0-9_]*-\d+',key): raise JiraError('Informe uma chave válida, como ION-123.',True)
-        return self.request(f'/issue/{key}?fields=summary,status,project,duedate,timeoriginalestimate,assignee,priority,updated')
+        return self.request(f'/issue/{key}?fields={",".join(ISSUE_FIELDS)}')
+    def issues(self,keys):
+        """Fetch issues in Jira search batches while preserving the requested order."""
+        ordered=list(dict.fromkeys(str(key).upper() for key in keys))
+        if not ordered or any(not re.fullmatch(r'[A-Z][A-Z0-9_]*-\d+',key) for key in ordered):
+            raise JiraError('Uma das chaves Jira é inválida.',True)
+        found={}
+        for start in range(0,len(ordered),100):
+            chunk=ordered[start:start+100]
+            quoted=','.join(json.dumps(key) for key in chunk)
+            page=self.request('/search/jql','POST',{'jql':f'key in ({quoted})','maxResults':len(chunk),'fields':ISSUE_FIELDS})
+            rows=page.get('issues')
+            if not isinstance(rows,list):raise JiraError('A lista de tarefas do Jira é inválida.')
+            found.update((row['key'],row) for row in rows)
+        missing=[key for key in ordered if key not in found]
+        if missing:raise JiraError(f'Não foi possível consultar {len(missing)} item(ns) selecionado(s) no Jira.')
+        return [found[key] for key in ordered]
+    def epic_issues(self,epic_key):
+        epic_key=str(epic_key).upper()
+        if not re.fullmatch(r'[A-Z][A-Z0-9_]*-\d+',epic_key):raise JiraError('Informe uma chave de épico válida.',True)
+        def fetch():
+            epic=self.issue(epic_key);rows=[];token=None;seen=set()
+            for _ in range(100):
+                body={'jql':f'parent = {json.dumps(epic_key)} ORDER BY updated DESC','maxResults':100,'fields':ISSUE_FIELDS}
+                if token:body['nextPageToken']=token
+                page=self.request('/search/jql','POST',body);batch=page.get('issues')
+                if not isinstance(batch,list):raise JiraError('A lista de tarefas filhas do épico é inválida.')
+                rows.extend(batch);token=page.get('nextPageToken')
+                if page.get('isLast') or not token:return [epic,*rows]
+                if token in seen:raise JiraError('O Jira repetiu a paginação das tarefas filhas.')
+                seen.add(token)
+            raise JiraError('O épico possui tarefas demais para uma consulta completa.')
+        return self.cached(('epic',epic_key),fetch)
     def cached(self,key,fetch,refresh=False):
         with self._cache_lock:
             cached=self._cache.get((self.scope,key))
@@ -73,28 +107,31 @@ class JiraClient:
                 for status in kind.get('statuses',[]):result[str(status['id'])]=status
             return list(result.values())
         return self.cached(('statuses',key),fetch)
-    def search(self,project,query='',limit=None):
+    def search(self,project,query='',limit=None,include_completed=True):
         if not re.fullmatch(r'[A-Z][A-Z0-9_]*',project):raise JiraError('Chave de projeto inválida.',True)
         jql=f'project = "{project}"'
         if query.strip():
             value=query.strip().upper()
             if re.fullmatch(r'[A-Z][A-Z0-9_]*-\d+',value):jql+=f' AND key = "{value}"'
             else:jql+=' AND text ~ '+json.dumps(query.strip(),ensure_ascii=False)
+        if not include_completed:jql+=' AND statusCategory != Done'
         jql+=' ORDER BY updated DESC'
-        rows=[];token=None;seen=set()
-        for _ in range(100):
-            body={'jql':jql,'maxResults':min(100,limit or 100),'fields':['summary','status','project','duedate','timeoriginalestimate','assignee','priority','updated']}
-            if token:body['nextPageToken']=token
-            page=self.request('/search/jql','POST',body)
-            batch=page.get('issues')
-            if not isinstance(batch,list):raise JiraError('A lista de tarefas do Jira é inválida.')
-            rows.extend(batch)
-            if limit and len(rows)>=limit:return rows[:limit]
-            token=page.get('nextPageToken')
-            if page.get('isLast') or not token:return rows
-            if token in seen:raise JiraError('O Jira repetiu a paginação. A lista incompleta foi descartada.')
-            seen.add(token)
-        raise JiraError('A consulta ultrapassou 10.000 tarefas. Consulte um projeto menor.')
+        def fetch():
+            rows=[];token=None;seen=set()
+            for _ in range(100):
+                body={'jql':jql,'maxResults':min(100,limit or 100),'fields':ISSUE_FIELDS}
+                if token:body['nextPageToken']=token
+                page=self.request('/search/jql','POST',body)
+                batch=page.get('issues')
+                if not isinstance(batch,list):raise JiraError('A lista de tarefas do Jira é inválida.')
+                rows.extend(batch)
+                if limit and len(rows)>=limit:return rows[:limit]
+                token=page.get('nextPageToken')
+                if page.get('isLast') or not token:return rows
+                if token in seen:raise JiraError('O Jira repetiu a paginação. A lista incompleta foi descartada.')
+                seen.add(token)
+            raise JiraError('A consulta ultrapassou 10.000 tarefas. Consulte um projeto menor.')
+        return fetch() if query.strip() or limit else self.cached(('search',project,include_completed),fetch)
     def transitions(self,key):return self.request(f'/issue/{key}/transitions?expand=transitions.fields').get('transitions',[])
     def transition(self,key,transition_id):return self.request(f'/issue/{key}/transitions','POST',{'transition':{'id':str(transition_id)}})
     def worklogs(self,key):

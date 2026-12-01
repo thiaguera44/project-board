@@ -5,12 +5,13 @@ import base64
 import binascii
 from pathlib import Path
 from uuid import uuid4
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.models import Attachment, ChecklistItem, Project, Task, TaskComment, TaskActivity
 from sqlalchemy import select
 import json
+from urllib.parse import unquote
 from app.schemas import AttachmentInput, ChecklistInput, ChecklistUpdate, CommentInput
 
 from app import database as db
@@ -87,6 +88,47 @@ def create_attachment(task_id:int,data:AttachmentInput):
         except Exception:
             (db.attachments_dir/stored_name).unlink(missing_ok=True);raise
         return dump(row)
+
+MAX_ATTACHMENT=20*1024*1024
+
+@synchronized_storage
+def store_uploaded_attachment(task_id:int,original_name:str,temporary:Path,size:int):
+    # Under the storage lock, like the other attachment writes (a backup restore swaps the folder).
+    with Session(db.engine) as s:
+        if not s.get(Task,task_id): raise HTTPException(404,'Tarefa não encontrada')
+        stored_name=f'{uuid4().hex}{Path(original_name).suffix[:20]}'
+        target=db.attachments_dir/stored_name
+        temporary.replace(target)
+        row=Attachment(task_id=task_id,original_name=original_name,stored_name=stored_name,size=size,created_at=datetime.now(timezone.utc).isoformat())
+        try: s.add(row);s.commit();s.refresh(row)
+        except Exception:
+            target.unlink(missing_ok=True);raise
+        return dump(row)
+
+@router.post('/api/tasks/{task_id}/attachments/upload',status_code=201)
+async def upload_attachment(task_id:int,request:Request,name:str=''):
+    """Binary upload: the file is the request body and is streamed to disk.
+
+    Unlike the JSON/base64 route (kept for compatibility), the content is not
+    inflated by a third nor held whole in memory.
+    """
+    from starlette.concurrency import run_in_threadpool
+    original_name=Path(unquote(name)).name.strip()
+    if not original_name: raise HTTPException(422,'Nome do arquivo inválido.')
+    declared=request.headers.get('content-length')
+    if declared and declared.isdigit() and int(declared)>MAX_ATTACHMENT: raise HTTPException(413,'O arquivo ultrapassa o limite de 20 MB.')
+    uploads=db.database_path.parent/'.uploads';uploads.mkdir(exist_ok=True)
+    temporary=uploads/f'{uuid4().hex}.part';size=0
+    try:
+        with temporary.open('wb') as file:
+            async for chunk in request.stream():
+                size+=len(chunk)
+                if size>MAX_ATTACHMENT: raise HTTPException(413,'O arquivo ultrapassa o limite de 20 MB.')
+                file.write(chunk)
+        if not size: raise HTTPException(422,'O arquivo está vazio.')
+        return await run_in_threadpool(store_uploaded_attachment,task_id,original_name,temporary,size)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 @router.get('/api/attachments/{attachment_id}')
 def download_attachment(attachment_id:int):

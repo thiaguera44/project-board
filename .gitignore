@@ -24,6 +24,11 @@ node_modules/
 dist/
 build/
 *.spec
+# The desktop build recipe must be versioned
+!ProjectBoard.spec
+
+# Temporary attachment uploads
+.uploads/
 
 # Logs
 *.log

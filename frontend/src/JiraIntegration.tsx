@@ -5,14 +5,16 @@ import TaskEditorSection from './TaskEditorSection';
 import { Link2 } from 'lucide-react';
 import { formatDuration } from './duration';
 import JiraManagement from './JiraManagement';
+import JiraImportPanel from './JiraImportPanel';
 import JiraTaskSearch from './JiraTaskSearch';
 import PagedList from './PagedList';
 type Status={configured:boolean;site:string;email:string};
 type Info={link:{site:string;issue_key:string;summary:string;origin:string;status_error:string}|null;pending:{id:number;hours:number;note:string;created_at:string}[];records:{entry_id:number;state:string;issue_key:string;worklog_id:string;error:string}[]};
 
-export function JiraSettings({onChanged}:{onChanged:()=>Promise<void>}){
+export function JiraSettings({onChanged,importOnly=false}:{onChanged:()=>Promise<void>;importOnly?:boolean}){
  const [status,setStatus]=useState<Status>({configured:false,site:'https://ionsistemas.atlassian.net',email:''}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
  useEffect(()=>{void apiRequest('/integrations/jira').then(setStatus).catch(e=>setError((e as Error).message))},[]);
+ if(importOnly&&status.configured)return <JiraImportPanel initiallyOpen onChanged={onChanged}/>;
  async function save(event:React.FormEvent<HTMLFormElement>){event.preventDefault();const form=event.currentTarget,data=new FormData(form);setBusy(true);setError('');try{const result=await apiRequest('/integrations/jira','PUT',Object.fromEntries(data));setStatus(result);form.reset();setMessage(`Conexão verificada: ${result.display_name||result.email}.`)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  return <><section className="panel jira-settings"><h3>Jira Cloud</h3><p>Importe tarefas, revise alterações e acompanhe horas e status enviados ao Jira.</p><p>{status.configured?`Conectado a ${status.site} · ${status.email}`:'Conexão ainda não configurada.'}</p><details><summary>{status.configured?'Alterar conexão':'Configurar conexão'}</summary><form key={status.site+status.email} onSubmit={event=>void save(event)}><label>Endereço do Jira<input name="site" type="url" required defaultValue={status.site}/></label><label>E-mail da conta Atlassian<input name="email" type="email" required defaultValue={status.email} autoComplete="username"/></label><label>Token de API sem escopos<input name="token" type="password" required maxLength={2000} autoComplete="off"/></label><p className="subtle">Use um token de API para conexão pessoal direta ao site. Tokens com escopos usam outro endereço de API e não são suportados nesta versão. No Windows, o token é protegido pelo usuário do sistema e não entra nos backups.</p><button className="primary" disabled={busy}>Testar e salvar conexão</button></form></details>{status.configured&&<button disabled={busy} onClick={async()=>{if(!confirm('Remover a conexão Jira salva neste computador? Os vínculos e registros serão preservados.'))return;setBusy(true);try{await apiRequest('/integrations/jira','DELETE');setStatus({...status,configured:false});setMessage('Conexão removida.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}}>Desconectar Jira</button>}{message&&<p role="status">{message}</p>}{error&&<p className="error" role="alert">{error}</p>}</section>{status.configured&&<JiraManagement key={status.site+status.email} onChanged={onChanged}/>}</>;
 }

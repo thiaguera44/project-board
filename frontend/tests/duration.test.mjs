@@ -93,12 +93,15 @@ test('monta uma semana completa e navega entre semanas', () => {
 
 import { matchesTaskFilter, emptyTaskFilter } from '../.test-build/taskFilters.js';
 test('filtros dinâmicos respeitam perfil, prazo e envio de horas',()=>{
- const task={id:1,title:'Entrega',project_id:1,status:'doing',priority:'high',assignee:' Ana ',due_date:'2026-10-01',label_ids:[2],runrunit_id:123};
- const board={projects:[{id:1,name:'Cliente'}],labels:[{id:2,name:'Urgente'}],entries:[{task_id:1,runrunit_synced_at:null}]};
+ const task={id:1,title:'Entrega',project_id:1,status:'doing',priority:'high',assignee:' Ana ',due_date:'2026-10-01',label_ids:[2],jira:{issue_key:'ION-1'}};
+ const board={projects:[{id:1,name:'Cliente'}],labels:[{id:2,name:'Urgente'}],entries:[{task_id:1,jira_state:'pending'}]};
  const match=(specialFilter,changed=task,profile='ana')=>matchesTaskFilter(changed,board,{...emptyTaskFilter,specialFilter},profile,'2026-10-07');
  assert.equal(match('mine'),true);assert.equal(match('mine',task,'Bia'),false);
  assert.equal(match('overdue'),true);assert.equal(match('overdue',{...task,status:'done'}),false);
- assert.equal(match('pending_runrun'),true);board.entries[0].runrunit_synced_at='today';assert.equal(match('pending_runrun'),false);
+ assert.equal(match('pending_runrun'),false); // Runrun.it was retired
+ assert.equal(match('pending_jira'),true);
+ const sent={...board,entries:[{task_id:1,jira_state:'sent'}]};
+ assert.equal(matchesTaskFilter(task,sent,{...emptyTaskFilter,specialFilter:'pending_jira'},'ana','2026-10-07'),false);
  assert.equal(matchesTaskFilter(task,board,{...emptyTaskFilter,query:'cliente',priority:'high',labelFilter:'2'},'ana','2026-10-07'),true);
  assert.equal(matchesTaskFilter(task,board,{...emptyTaskFilter,project:'999'},'ana','2026-10-07'),false);
 });
@@ -120,4 +123,12 @@ test('avisos de calendário excluem concluídas e verificam dependências',()=>{
  assert.equal(planningWarnings(task,tasks).length,2);
  assert.equal(planningWarnings({...task,status:'done'},tasks).length,0);
  tasks[2].status='done';tasks[3].status='done';assert.equal(planningWarnings(task,tasks).length,0);
+});
+
+test('relatórios usam o dia local de trabalho quando informado',()=>{
+ // Registered at 22:30 in São Paulo = 01:30 UTC of the next day.
+ const entries=[{id:1,task_id:10,task_title:'Noite',hours:1,note:'',created_at:'2026-12-02T01:30:00+00:00',work_date:'2026-12-01'}];
+ assert.deepEqual(reportDailyHours(entries),[{day:'2026-12-01',hours:1}]);
+ assert.equal(filterReportEntries(entries,[{id:10,project_id:1}],'2026-12-01','2026-12-01','').length,1);
+ assert.match(reportCsv(entries,[{id:10,project_id:1}],[{id:1,name:'P'}]),/01\/12\/2026/);
 });

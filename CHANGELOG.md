@@ -2,6 +2,47 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
+## [1.3.0] — 2026-12-01
+
+### Novidades
+
+- Projetos com status (planejado, em andamento, em aguardo, concluído), prioridade, início e prazo. A tela de projetos mostra progresso, horas realizadas × estimadas, atraso e filtro por status. Na atualização, projetos com todas as tarefas concluídas passam a "Concluído".
+- Estimado × realizado no cartão do Kanban (verde, âmbar a partir de 80%, vermelho ao exceder) e destaque na tabela de tarefas.
+- Limite opcional de tarefas na coluna Fazendo: o quadro destaca o excesso e pede confirmação antes de mover.
+- Aviso de cronômetro esquecido: após o número de horas configurado (padrão 3 h), o quadro destaca o cronômetro e o Windows notifica uma vez por sessão.
+- Atalhos de teclado: N (nova tarefa), / (busca), T (cronômetro da tarefa em foco) e ? (lista de atalhos).
+
+### Revisão de confiabilidade e desempenho
+
+#### Corrigido
+
+- Horas registradas depois das 21h (horário de Brasília) apareciam no dia seguinte nos relatórios e na revisão diária. Agora cada registro guarda o dia local de trabalho (`work_date`); os registros existentes são convertidos na atualização.
+- Uma tarefa concluída com o cronômetro em andamento continuava contando tempo. Agora o cronômetro é parado e as horas são registradas, inclusive na importação do Jira.
+- O filtro de regras do frontend ainda esperava o filtro do Runrun.it (teste desatualizado).
+
+#### Adicionado
+
+- Data de conclusão das tarefas (`completed_at`), preenchida para as tarefas já concluídas a partir do histórico.
+- Início e fim reais das sessões do cronômetro nos registros de horas; o envio ao Jira usa o início real.
+- Ordem manual dos cartões salva no banco (antes ficava só no navegador). A ordem antiga é migrada automaticamente.
+- Envio de anexos como arquivo binário, sem conversão para base64.
+
+#### Desempenho
+
+- SQLite em modo WAL com espera de bloqueio, para que backup, fila de sincronização e telas não disputem o banco.
+- Índices para horas por tarefa e por dia.
+- `/api/board` agrupa etiquetas e dependências uma única vez e a resposta é compactada (gzip).
+- Após cada alteração só o quadro é recarregado (antes eram três consultas).
+- Mover cartões no Kanban é imediato (atualização otimista, revertida em caso de erro).
+- Somatórios e buscas por tarefa usam tabelas de consulta montadas uma vez por carga.
+- A verificação dos cronômetros pausa com a janela minimizada, também na janela flutuante.
+- Páginas pouco usadas (Jira, Relatórios, Calendário, Sincronizações, Revisão diária e Lixeira) carregam sob demanda.
+
+#### Removido
+
+- Restos do Runrun.it: colunas, tabelas no modelo e componentes vazios. Os valores ainda existentes são arquivados na tabela `legacy_runrun_archive` antes da remoção das colunas.
+- Gravação duplicada das movimentações: a tela Histórico passa a ler o histórico completo das tarefas, mantendo as movimentações antigas.
+
 ## [1.2.0] — preparada em 2026-10-07, aguardando validação
 
 ### Adicionado

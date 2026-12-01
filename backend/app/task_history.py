@@ -4,8 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import event, inspect, select
 
 FIELDS = ('title', 'project_id', 'status', 'priority', 'assignee', 'due_date',
-          'estimated_hours', 'is_archived', 'recurrence', 'recurrence_end',
-          'runrunit_id', 'runrunit_board_id', 'runrunit_task_title', 'runrunit_board_name')
+          'estimated_hours', 'is_archived', 'recurrence', 'recurrence_end')
 
 
 def record(connection, target, action, changes):

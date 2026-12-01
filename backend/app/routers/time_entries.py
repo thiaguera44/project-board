@@ -4,12 +4,12 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from app.models import JiraWorklog, ActiveTimer, Entry, Project, RunrunSettings, Task
+from app.models import JiraWorklog, ActiveTimer, Entry, Project, Task
 from app.schemas import EntryInput, TimerInput
 
 from app import database as db
 from app.serialization import dump
-from app.routers.runrun import send_runrun_hours
+from app.time_utils import local_date, local_today
 
 router = APIRouter()
 
@@ -27,6 +27,9 @@ def save_entry(data:EntryInput, entry_id=None):
         row.note=data.note
         if data.work_date:
             row.created_at=datetime.combine(data.work_date,datetime.min.time(),tzinfo=timezone.utc).replace(hour=12).isoformat()
+            row.work_date=data.work_date.isoformat()
+        elif not row.work_date:
+            row.work_date=local_today()
         s.add(row); s.commit(); s.refresh(row)
         return dump(row)
 
@@ -43,6 +46,14 @@ def delete_entry(entry_id:int):
         if not row: raise HTTPException(404,'Registro de horas não encontrado')
         s.delete(row); s.commit()
         return {'ok':True}
+@router.get('/api/timers')
+def list_timers():
+    with Session(db.engine) as s:
+        rows = s.execute(select(ActiveTimer, Task.title).outerjoin(
+            Task, Task.id == ActiveTimer.task_id
+        ).order_by(ActiveTimer.id))
+        return [{**dump(timer), 'task_title': title or 'Tarefa'} for timer, title in rows]
+
 @router.post('/api/timer/start',status_code=201)
 def start_timer(data: TimerInput):
     with Session(db.engine) as s:
@@ -51,7 +62,8 @@ def start_timer(data: TimerInput):
         if not task or task.is_archived or not project or project.is_archived: raise HTTPException(404,'Tarefa não encontrada')
         if s.scalar(select(ActiveTimer).where(ActiveTimer.task_id==data.task_id)):
             raise HTTPException(409,'Esta tarefa já tem um cronômetro em andamento.')
-        timer=ActiveTimer(task_id=data.task_id,started_at=datetime.now(timezone.utc).isoformat(),elapsed_seconds=0,paused_at=None)
+        now=datetime.now(timezone.utc).isoformat()
+        timer=ActiveTimer(task_id=data.task_id,started_at=now,session_started_at=now,elapsed_seconds=0,paused_at=None)
         s.add(timer)
         try: s.commit()
         except IntegrityError:
@@ -89,6 +101,17 @@ def resume_timer(task_id:int):
         s.commit(); s.refresh(timer)
         return dump(timer)
 
+def finish_timer(s:Session, timer:ActiveTimer, task:Task, now:datetime|None=None) -> Entry:
+    """Turn a running or paused timer into an hours entry, inside the caller's transaction."""
+    now=now or datetime.now(timezone.utc)
+    elapsed=timer_elapsed_seconds(timer,now)
+    minutes=max(1,int((elapsed+30)//60))
+    session_start=timer.session_started_at or timer.started_at
+    entry=Entry(task_id=task.id,task_title=task.title,hours=minutes/60,note='Cronômetro',created_at=now.isoformat(),
+        work_date=local_date(session_start),started_at=session_start,finished_at=now.isoformat())
+    s.add(entry); s.delete(timer)
+    return entry
+
 @router.post('/api/timer/{task_id}/stop')
 def stop_timer(task_id:int):
     with Session(db.engine) as s:
@@ -96,16 +119,8 @@ def stop_timer(task_id:int):
         if not timer: raise HTTPException(404,'Nenhum cronômetro em andamento nesta tarefa')
         task=s.get(Task,task_id)
         if not task: raise HTTPException(404,'Tarefa não encontrada')
-        now=datetime.now(timezone.utc)
-        elapsed=timer_elapsed_seconds(timer,now)
-        minutes=max(1,int((elapsed+30)//60))
-        entry=Entry(task_id=task.id,task_title=task.title,hours=minutes/60,note='Cronômetro',created_at=now.isoformat())
-        s.add(entry); s.delete(timer); s.commit(); s.refresh(entry);entry_id=entry.id
-        settings=s.get(RunrunSettings,1);auto_sync=bool(settings and settings.auto_sync_hours and task.runrunit_id)
-    if auto_sync:
-        from app.sync_jobs import start
-        try:start('runrun','hours',{'task_id':task_id})
-        except HTTPException:pass
+        entry=finish_timer(s,timer,task)
+        s.commit(); s.refresh(entry);entry_id=entry.id
     from app.jira_service import auto_hours
     auto_hours(entry_id)
     with Session(db.engine) as s: return dump(s.get(Entry,entry_id))
