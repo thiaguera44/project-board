@@ -39,6 +39,7 @@ class PreferencesInput(BaseModel):
     auto_sync_hours:bool=False
     fallback_assignee:str=Field(default='',max_length=120)
     mappings:dict[str,Mapping]=Field(default_factory=dict,max_length=500)
+    refresh_on_open:bool=True
 
 @router.put('/preferences')
 def put_preferences(data:PreferencesInput):
@@ -130,6 +131,29 @@ def safety_backup():
     for old in sorted(folder.glob('before_jira_*.json'),reverse=True)[10:]:old.unlink(missing_ok=True)
     return str(path)
 
+def apply_to_task(s,task,row,values,fields,overwrite_conflicts,skipped):
+    """Apply Jira values to an existing local task, keeping local edits Jira did not touch.
+
+    Returns the fields actually taken from Jira and whether the task changed.
+    Shared by the reviewed import and the automatic refresh of linked tasks.
+    """
+    previous=json.loads(s.get(JiraLink,task.id).snapshot)
+    fields=[field for field in fields if overwrite_conflicts or field not in previous or values[field]!=previous[field] or getattr(task,field)==values[field]]
+    if 'status' in fields and values['status']=='done' and task.status!='done':
+        dependencies=list(s.scalars(select(TaskDependency).where(TaskDependency.task_id==task.id)))
+        if task.recurrence!='none' or any(s.get(Task,d.depends_on_id).status!='done' for d in dependencies):
+            fields.remove('status');skipped.append(f"{row['key']}: conclua localmente para respeitar dependências e recorrência.")
+        else:
+            # A finished task must not keep counting time: register what was tracked.
+            from app.routers.time_entries import finish_timer
+            running=s.scalar(select(ActiveTimer).where(ActiveTimer.task_id==task.id))
+            if running:finish_timer(s,running,task)
+    if 'due_date' in fields and task.recurrence!='none' and (not values['due_date'] or task.recurrence_end and values['due_date']>task.recurrence_end):
+        fields.remove('due_date');skipped.append(f"{row['key']}: prazo incompatível com a recorrência local.")
+    changed=any(getattr(task,field)!=values[field] for field in fields)
+    for field in fields:setattr(task,field,values[field])
+    return fields,changed
+
 @router.post('/projects/{key}/import')
 def import_issues(key:str,data:ImportInput):
     with jira.lock:
@@ -169,22 +193,7 @@ def import_issues(key:str,data:ImportInput):
                 fields=[field for field in data.fields if data.overwrite_conflicts or field not in row['conflicts']]
                 if task:
                     if data.group_by_epic and task.project_id!=target_project.id:task.project_id=target_project.id;tasks_moved+=1
-                    previous=json.loads(s.get(JiraLink,task.id).snapshot)
-                    fields=[field for field in fields if data.overwrite_conflicts or field not in previous or values[field]!=previous[field] or getattr(task,field)==values[field]]
-                    if 'status' in fields and values['status']=='done' and task.status!='done':
-                        dependencies=list(s.scalars(select(TaskDependency).where(TaskDependency.task_id==task.id)))
-                        if task.recurrence!='none' or any(s.get(Task,d.depends_on_id).status!='done' for d in dependencies):
-                            fields.remove('status');skipped.append(f"{row['key']}: conclua localmente para respeitar dependências e recorrência.")
-                        else:
-                            # A finished task must not keep counting time: register what was tracked.
-                            from app.routers.time_entries import finish_timer
-                            from app.models import ActiveTimer
-                            running=s.scalar(select(ActiveTimer).where(ActiveTimer.task_id==task.id))
-                            if running:finish_timer(s,running,task)
-                    if 'due_date' in fields and task.recurrence!='none' and (not values['due_date'] or task.recurrence_end and values['due_date']>task.recurrence_end):
-                        fields.remove('due_date');skipped.append(f"{row['key']}: prazo incompatível com a recorrência local.")
-                    changed=any(getattr(task,field)!=values[field] for field in fields)
-                    for field in fields:setattr(task,field,values[field])
+                    fields,changed=apply_to_task(s,task,row,values,fields,data.overwrite_conflicts,skipped)
                     if changed:updated+=1
                     link=s.get(JiraLink,task.id);snapshot=json.loads(link.snapshot)
                 else:
@@ -305,6 +314,27 @@ def send_statuses():
             error=str(exc.detail);errors.append(f'Tarefa #{task_id}: {error}')
         progress(index+1,len(ids),'Sincronizando status Jira…',{'task_id':task_id,'state':'failed' if error else 'sent','error':error})
     return {'sent':sent,'errors':errors}
+
+FieldName=Literal['title','status','due_date','estimated_hours','assignee','priority']
+
+class RefreshInput(BaseModel):
+    keys:list[str]|None=Field(default=None,max_length=10000)
+    fields:list[FieldName]|None=None
+    overwrite_conflicts:bool=False
+
+@router.post('/refresh')
+def refresh(data:RefreshInput):
+    from app.jira_refresh import refresh_linked
+    return refresh_linked(data.keys,data.fields,data.overwrite_conflicts)
+
+class KeepInput(BaseModel):
+    issue_key:str=Field(min_length=3,max_length=80)
+    fields:list[FieldName]=Field(min_length=1)
+
+@router.post('/refresh/keep')
+def keep_local_values(data:KeepInput):
+    from app.jira_refresh import keep_local
+    return keep_local(data.issue_key,data.fields)
 
 @router.get('/logs')
 def logs():

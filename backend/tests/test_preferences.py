@@ -14,7 +14,9 @@ class PreferencesTests(unittest.TestCase):
         migrations.migrate(self.engine)
         self.assertEqual(get_preferences(),saved)
         self.assertEqual(InterfacePreferencesInput(page='Tarefas').density,'comfortable')
-        for values in ({'cardMode':'other'},{'density':'other'},{'favorites':['x']*15}):
+        self.assertEqual(InterfacePreferencesInput().visualStyle,'tech')
+        self.assertEqual(InterfacePreferencesInput(visualStyle='classic').visualStyle,'classic')
+        for values in ({'cardMode':'other'},{'density':'other'},{'visualStyle':'neon'},{'favorites':['x']*15}):
             with self.assertRaises(ValidationError):InterfacePreferencesInput(**values)
     def setUp(self):
         self.engine = create_engine('sqlite:///:memory:')

@@ -1,0 +1,382 @@
+/* João RunIt 1.9 — visual "Tech".
+   Camada carregada por último e ativa só com .app[data-style="tech"]
+   (Personalizar › Visualização e organização › Visual). O visual "Clássico"
+   continua sendo o das camadas anteriores, sem nenhuma alteração.
+
+   Direção: painel de controle discreto. Fundo profundo com grade de pontos,
+   linhas finas, numerais monoespaçados, luz apenas onde algo está vivo
+   (cronômetro rodando, item ativo, foco). A estrutura, os textos e os fluxos
+   são os mesmos; só a pele muda. */
+
+/* ---------- 1. Tokens ---------- */
+.app[data-style="tech"] {
+  --mono: "Cascadia Mono", "Cascadia Code", "JetBrains Mono", Consolas, ui-monospace, monospace;
+  --background: #f3f6fb;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-subtle: #f6f8fc;
+  --foreground: #0d1526;
+  --muted: #5b6880;
+  --border: #dde3ee;
+  --border-strong: #c3cddd;
+  --grid-dot: rgb(15 23 42 / .07);
+  --hairline: color-mix(in srgb, var(--accent-glow) 55%, transparent);
+  --glow-soft: 0 0 0 1px color-mix(in srgb, var(--accent-glow) 22%, transparent), 0 8px 24px -10px color-mix(in srgb, var(--accent-glow) 45%, transparent);
+  --shadow-card: 0 1px 2px rgb(13 21 38 / .05);
+  --shadow-hover: 0 10px 26px -14px rgb(13 21 38 / .28);
+  --status-todo: #64748b;
+  --status-doing: var(--accent-glow);
+  --status-waiting: #b45309;
+  --status-done: #047857;
+  --live-text: var(--theme-accent);
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --control-radius: var(--radius-sm);
+  --panel-radius: var(--radius-lg);
+  /* Azul (padrão) */
+  --theme-accent: #1d63d8;
+  --theme-strong: #1d55c4;
+  --theme-hover: #1847a6;
+  --theme-soft: #e8f0fe;
+  --theme-border: #c9dafb;
+  --accent-glow: #0ea5e9;
+  --primary: var(--theme-strong);
+  --primary-hover: var(--theme-hover);
+  --focus: #2f7cf6;
+  --soft-accent: color-mix(in srgb, var(--theme-accent) 9%, var(--surface));
+}
+.app[data-style="tech"][data-theme="verde"]     { --theme-accent:#0b7a57; --theme-strong:#047857; --theme-hover:#065f46; --theme-soft:#e6f6ef; --theme-border:#bfe8d6; --accent-glow:#10b981; --focus:#10a56f; }
+.app[data-style="tech"][data-theme="roxo"]      { --theme-accent:#6d3fd6; --theme-strong:#6d28d9; --theme-hover:#5b21b6; --theme-soft:#f1ebfe; --theme-border:#dccdfb; --accent-glow:#8b5cf6; --focus:#7c4dff; }
+.app[data-style="tech"][data-theme="terracota"] { --theme-accent:#c2410c; --theme-strong:#c2410c; --theme-hover:#9a3412; --theme-soft:#fdeee5; --theme-border:#f8d2bd; --accent-glow:#f97316; --focus:#ea6a1f; }
+.app[data-style="tech"][data-theme="grafite"]   { --theme-accent:#3f4b5e; --theme-strong:#475569; --theme-hover:#334155; --theme-soft:#eef1f5; --theme-border:#d4dae3; --accent-glow:#64748b; --focus:#55657e; }
+
+.app[data-style="tech"][data-mode="dark"] {
+  --background: #070b14;
+  --surface: #0d1422;
+  --surface-raised: #111a2c;
+  --surface-subtle: #0a101c;
+  --foreground: #e6edf8;
+  --muted: #8d9bb3;
+  --border: #1b2639;
+  --border-strong: #2a3a55;
+  --grid-dot: rgb(148 178 230 / .075);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / .02) inset, 0 1px 2px rgb(0 0 0 / .4);
+  --shadow-hover: 0 14px 34px -16px rgb(0 0 0 / .8);
+  --status-todo: #8593ad;
+  --status-waiting: #f5b544;
+  --status-done: #34d399;
+  --live-text: var(--accent-glow);
+  --theme-accent: #5b9dff;
+  --theme-soft: #11213d;
+  --theme-border: #23407a;
+  --accent-glow: #22d3ee;
+  --focus: #5b9dff;
+  --soft-accent: color-mix(in srgb, var(--theme-accent) 13%, var(--surface));
+}
+.app[data-style="tech"][data-mode="dark"][data-theme="verde"]     { --theme-accent:#34d399; --theme-soft:#0d2a22; --theme-border:#1c5a45; --accent-glow:#2dd4bf; --focus:#34d399; }
+.app[data-style="tech"][data-mode="dark"][data-theme="roxo"]      { --theme-accent:#a78bfa; --theme-soft:#1d1638; --theme-border:#3e2f78; --accent-glow:#c084fc; --focus:#a78bfa; }
+.app[data-style="tech"][data-mode="dark"][data-theme="terracota"] { --theme-accent:#fb923c; --theme-soft:#2a1709; --theme-border:#6b3714; --accent-glow:#fbbf24; --focus:#fb923c; }
+.app[data-style="tech"][data-mode="dark"][data-theme="grafite"]   { --theme-accent:#cbd5e1; --theme-soft:#18202d; --theme-border:#334155; --accent-glow:#94a3b8; --focus:#cbd5e1; }
+
+/* ---------- 2. Fundo: grade de pontos + luz ambiente estática ---------- */
+.app[data-style="tech"] { background: var(--background); color: var(--foreground); }
+.app[data-style="tech"]::before {
+  display: block !important;
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 1;
+  background:
+    radial-gradient(900px 520px at 78% -8%, color-mix(in srgb, var(--accent-glow) 13%, transparent), transparent 70%),
+    radial-gradient(700px 480px at -5% 105%, color-mix(in srgb, var(--theme-accent) 9%, transparent), transparent 70%),
+    radial-gradient(circle at 1px 1px, var(--grid-dot) 1px, transparent 1.4px) 0 0 / 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgb(0 0 0 / .35) 100%);
+          mask-image: linear-gradient(to bottom, #000 0%, #000 55%, rgb(0 0 0 / .35) 100%);
+}
+.app[data-style="tech"][data-mode="dark"]::before { opacity: 1; }
+.app[data-style="tech"] ::selection { background: color-mix(in srgb, var(--accent-glow) 35%, transparent); color: inherit; }
+
+/* ---------- 3. Numerais monoespaçados (tempo, contagens, datas) ---------- */
+.app[data-style="tech"] :is(.timer-elapsed, .nav-count, .column-heading .count, .stat > strong, kbd, .card-bottom > span:first-child, .time-progress > span, .card-estimate, .page-heading + .workspace-view-switch kbd) {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  letter-spacing: 0;
+}
+
+/* ---------- 4. Navegação lateral ---------- */
+.app[data-style="tech"] > aside {
+  background: color-mix(in srgb, var(--surface) 82%, transparent) !important;
+  border-right: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+          backdrop-filter: blur(14px) saturate(1.2) !important;
+}
+.app[data-style="tech"] .brand-avatar { border-radius: 11px; box-shadow: 0 0 0 1px var(--border-strong), 0 0 18px -4px color-mix(in srgb, var(--accent-glow) 55%, transparent); }
+.app[data-style="tech"] .brand-copy strong { letter-spacing: -.02em; }
+.app[data-style="tech"] .brand-copy small, .app[data-style="tech"] .nav-label { font-family: var(--mono); font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.app[data-style="tech"] .workspace { background: var(--surface-subtle) !important; border-color: var(--border) !important; }
+.app[data-style="tech"] .workspace:hover { border-color: var(--border-strong) !important; }
+.app[data-style="tech"] nav .nav-item { position: relative; border-radius: var(--radius-sm); }
+.app[data-style="tech"] nav .nav-item > button:first-child { color: var(--muted); background: transparent !important; border-color: transparent !important; transition: color 160ms var(--ease-out, ease), background-color 160ms var(--ease-out, ease); }
+.app[data-style="tech"] nav .nav-item > button:first-child:hover { color: var(--foreground); background: var(--surface-subtle) !important; }
+.app[data-style="tech"] nav .nav-item:has([aria-current="page"]) { background: linear-gradient(90deg, color-mix(in srgb, var(--theme-accent) 16%, transparent), transparent 85%) !important; }
+.app[data-style="tech"] nav .nav-item > button[aria-current="page"] { color: var(--foreground) !important; font-weight: 650; }
+.app[data-style="tech"] nav .nav-item > button[aria-current="page"] svg { color: var(--theme-accent); }
+.app[data-style="tech"] nav .nav-item:has([aria-current="page"])::before {
+  content: ''; position: absolute; left: -14px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--accent-glow); box-shadow: 0 0 12px 1px color-mix(in srgb, var(--accent-glow) 70%, transparent);
+}
+.app[data-style="tech"] .nav-count { min-width: 22px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface-subtle); color: var(--muted); font-size: 11px; }
+.app[data-style="tech"] .nav-count.nav-alert { border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.app[data-style="tech"] .nav-settings > button { color: var(--muted); }
+.app[data-style="tech"] .nav-settings > button:hover { color: var(--foreground); }
+.app[data-style="tech"] .sidebar-footer { color: var(--muted); }
+.app[data-style="tech"] .sidebar-footer small { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+.app[data-style="tech"] .online-dot { background: var(--status-done) !important; box-shadow: 0 0 8px var(--status-done); }
+
+/* ---------- 5. Cabeçalho translúcido e busca ---------- */
+.app[data-style="tech"] header {
+  background: color-mix(in srgb, var(--background) 72%, transparent) !important;
+  border-bottom: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+          backdrop-filter: blur(16px) saturate(1.3) !important;
+}
+.app[data-style="tech"] .breadcrumb > span { color: var(--muted); }
+.app[data-style="tech"] .search { background: var(--surface) !important; border: 1px solid var(--border) !important; border-radius: 10px; transition: border-color 160ms ease, box-shadow 160ms ease; }
+.app[data-style="tech"] .search:focus-within { border-color: color-mix(in srgb, var(--focus) 70%, var(--border)) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 18%, transparent); }
+.app[data-style="tech"] .search input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.app[data-style="tech"] .search input:focus-visible { outline: none; }
+.app[data-style="tech"] kbd { border-color: var(--border-strong) !important; background: var(--surface-subtle) !important; color: var(--muted) !important; font-size: 10px !important; }
+.app[data-style="tech"] .notification-button > span { box-shadow: 0 0 0 2px var(--background), 0 0 10px color-mix(in srgb, var(--danger) 70%, transparent); }
+.app[data-style="tech"] .avatar-button, .app[data-style="tech"] .avatar { font-family: var(--mono); font-size: 11px; letter-spacing: .02em; }
+
+/* ---------- 6. Barra de cronômetros (HUD) ---------- */
+.app[data-style="tech"] .timer-desk { border-top-color: var(--border) !important; }
+.app[data-style="tech"] .timer-desk-row {
+  position: relative;
+  padding: 4px 6px 4px 24px;
+  border: 1px solid color-mix(in srgb, var(--accent-glow) 35%, var(--border));
+  border-radius: 10px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-glow) 10%, var(--surface)), var(--surface) 70%);
+}
+.app[data-style="tech"] .timer-desk-row > svg { display: none; }
+.app[data-style="tech"] .timer-desk-row::before {
+  content: ''; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%;
+  background: var(--accent-glow); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-glow) 25%, transparent), 0 0 12px var(--accent-glow);
+}
+.app[data-style="tech"] .timer-desk-row:has(> small:not(.timer-reminder))::before { background: var(--status-waiting); box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-waiting) 25%, transparent); animation: none; }
+.app[data-style="tech"] .timer-desk-row .timer-elapsed { font-size: 15px; font-weight: 600; color: var(--live-text); text-shadow: 0 0 14px color-mix(in srgb, var(--accent-glow) 55%, transparent); }
+.app[data-style="tech"] .timer-desk-row:has(> small:not(.timer-reminder)) .timer-elapsed { color: var(--muted); text-shadow: none; }
+.app[data-style="tech"] .timer-desk-row > small:not(.timer-reminder) { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--status-waiting); }
+.app[data-style="tech"] .timer-reminder { color: var(--status-waiting) !important; }
+
+/* ---------- 7. Títulos de página e superfícies ---------- */
+.app[data-style="tech"] .page-heading h1 { font-size: 26px; font-weight: 700; letter-spacing: -.03em; }
+.app[data-style="tech"] .page-heading h1::after {
+  content: ''; display: block; width: 36px; height: 2px; margin-top: 8px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent-glow), transparent);
+}
+.app[data-style="tech"] .page-heading p { color: var(--muted); }
+.app[data-style="tech"] :is(.panel, .stat, .project-card, .modal, .command-palette) {
+  position: relative;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--panel-radius);
+}
+.app[data-style="tech"][data-mode="dark"] :is(.panel, .stat, .project-card, .modal, .command-palette) {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-raised) 100%, transparent), var(--surface)) !important;
+}
+/* Linha de luz no topo dos painéis */
+.app[data-style="tech"] :is(.panel, .stat, .project-card)::after {
+  content: ''; position: absolute; left: 18px; right: 18px; top: -1px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--hairline), transparent);
+  opacity: .7;
+}
+.app[data-style="tech"] .modal, .app[data-style="tech"] .command-palette { box-shadow: 0 30px 80px -20px rgb(0 0 0 / .55), 0 0 0 1px color-mix(in srgb, var(--accent-glow) 12%, transparent) !important; }
+.app[data-style="tech"] .section-heading h3, .app[data-style="tech"] .section-heading h2 { letter-spacing: -.015em; }
+.app[data-style="tech"] .title-with-icon > svg { color: var(--theme-accent); }
+.app[data-style="tech"] .subtle { color: var(--muted); }
+
+/* Cartões de resumo (Hoje) */
+.app[data-style="tech"] .stat > strong { font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+.app[data-style="tech"] .stat-top > span { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.app[data-style="tech"] .stat-icon { border: 1px solid var(--border); }
+.app[data-style="tech"] .stat.attention { border-color: color-mix(in srgb, var(--accent-glow) 45%, var(--border)) !important; box-shadow: var(--glow-soft); }
+.app[data-style="tech"] .stat.attention > strong { color: var(--theme-accent); }
+.app[data-style="tech"] .stat.alert { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)) !important; }
+
+/* ---------- 8. Controles ---------- */
+.app[data-style="tech"] button { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 200ms ease; }
+.app[data-style="tech"] button:not(.primary):not(:disabled):hover { border-color: var(--border-strong) !important; }
+.app[data-style="tech"] .primary {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--theme-strong) 86%, #fff), var(--theme-strong)) !important;
+  border-color: color-mix(in srgb, var(--theme-strong) 70%, #000) !important;
+  color: #fff !important;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 6px 18px -8px color-mix(in srgb, var(--theme-strong) 90%, transparent) !important;
+}
+.app[data-style="tech"] .primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, var(--theme-strong), var(--theme-hover)) !important;
+  box-shadow: 0 1px 0 rgb(255 255 255 / .18) inset, 0 8px 26px -8px color-mix(in srgb, var(--accent-glow) 80%, transparent) !important;
+}
+.app[data-style="tech"] :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--focus) !important; outline-offset: 2px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--focus) 18%, transparent);
+}
+.app[data-style="tech"] :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
+  border-color: color-mix(in srgb, var(--focus) 70%, var(--border)) !important;
+}
+.app[data-style="tech"] input[type="checkbox"], .app[data-style="tech"] input[type="radio"] { accent-color: var(--theme-accent); }
+
+/* Abas (Quadro / Lista …) como controle segmentado */
+.app[data-style="tech"] .workspace-view-switch {
+  display: inline-flex !important; gap: 2px !important; padding: 3px; border: 1px solid var(--border); border-radius: 11px;
+  background: var(--surface-subtle);
+}
+.app[data-style="tech"] .workspace-view-switch button { min-height: 32px !important; border: 1px solid transparent !important; background: transparent !important; color: var(--muted) !important; border-radius: 8px; }
+.app[data-style="tech"] .workspace-view-switch button:hover { color: var(--foreground) !important; }
+.app[data-style="tech"] .workspace-view-switch [aria-pressed="true"] {
+  background: var(--surface) !important; color: var(--foreground) !important; border-color: var(--border-strong) !important;
+  box-shadow: 0 1px 2px rgb(0 0 0 / .12), 0 -1px 0 color-mix(in srgb, var(--accent-glow) 60%, transparent) inset;
+}
+.app[data-style="tech"] .quick-filter-bar button { background: transparent !important; color: var(--muted) !important; }
+.app[data-style="tech"] .quick-filter-bar button:hover { color: var(--foreground) !important; }
+.app[data-style="tech"] .quick-filter-bar button[aria-pressed="true"] {
+  color: var(--theme-accent) !important; border-color: color-mix(in srgb, var(--theme-accent) 55%, transparent) !important;
+  background: color-mix(in srgb, var(--theme-accent) 11%, transparent) !important;
+}
+.app[data-style="tech"] .active-filter-chips button { border-color: color-mix(in srgb, var(--theme-accent) 40%, var(--border)) !important; color: var(--theme-accent) !important; }
+
+/* ---------- 9. Kanban ---------- */
+.app[data-style="tech"] .kanban-panel { background: color-mix(in srgb, var(--surface) 70%, transparent) !important; }
+.app[data-style="tech"] .column {
+  position: relative;
+  background: color-mix(in srgb, var(--surface-subtle) 80%, transparent) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px;
+  --rail: var(--status-todo);
+}
+.app[data-style="tech"] .column.doing   { --rail: var(--status-doing); }
+.app[data-style="tech"] .column.waiting { --rail: var(--status-waiting); }
+.app[data-style="tech"] .column.done    { --rail: var(--status-done); }
+.app[data-style="tech"] .column::before {
+  content: ''; position: absolute; left: 12px; right: 12px; top: -1px; height: 2px; border-radius: 0 0 2px 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--rail), transparent);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--rail) 60%, transparent);
+}
+.app[data-style="tech"] .column-heading {
+  background: transparent !important; border-bottom: 1px solid var(--border) !important;
+  font-family: var(--mono); font-size: 11px !important; font-weight: 600 !important; letter-spacing: .12em; text-transform: uppercase; color: var(--foreground);
+}
+.app[data-style="tech"] .column-heading .status-dot { width: 7px; height: 7px; background: var(--rail) !important; box-shadow: 0 0 0 3px color-mix(in srgb, var(--rail) 20%, transparent), 0 0 8px var(--rail); }
+.app[data-style="tech"] .column-heading .count {
+  margin-left: auto; min-width: 24px; padding: 1px 7px; border-radius: 6px; text-align: center;
+  border: 1px solid color-mix(in srgb, var(--rail) 40%, var(--border)) !important;
+  background: color-mix(in srgb, var(--rail) 10%, transparent) !important;
+  color: var(--foreground) !important; font-size: 11px; letter-spacing: 0;
+}
+.app[data-style="tech"] .column-heading .count.over-limit { border-color: var(--danger) !important; color: var(--danger) !important; background: color-mix(in srgb, var(--danger) 12%, transparent) !important; }
+.app[data-style="tech"] .column-heading .icon-button { color: var(--muted); }
+.app[data-style="tech"] .column-empty { border: 1px dashed var(--border-strong) !important; border-radius: 10px; color: var(--muted); font-family: var(--mono); font-size: 11px; letter-spacing: .04em; background: repeating-linear-gradient(135deg, transparent 0 8px, color-mix(in srgb, var(--border) 45%, transparent) 8px 9px); }
+.app[data-style="tech"] .add-task { color: var(--muted) !important; background: transparent !important; border: 1px dashed transparent !important; }
+.app[data-style="tech"] .add-task:hover { color: var(--theme-accent) !important; border-color: color-mix(in srgb, var(--theme-accent) 40%, transparent) !important; }
+
+/* Cartões */
+.app[data-style="tech"] .task-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 11px;
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease, box-shadow 220ms ease, transform 180ms ease;
+}
+.app[data-style="tech"][data-mode="dark"] .task-card { background: linear-gradient(180deg, var(--surface-raised), var(--surface)) !important; }
+.app[data-style="tech"] .task-card:hover { border-color: color-mix(in srgb, var(--theme-accent) 40%, var(--border)) !important; box-shadow: var(--shadow-hover), 0 0 0 1px color-mix(in srgb, var(--theme-accent) 12%, transparent); }
+.app[data-style="tech"] .task-card::before { top: 12px; bottom: 12px; width: 2px; }
+.app[data-style="tech"] .task-card:has(.badge.critical)::before { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+.app[data-style="tech"] .task-card:has(.badge.high)::before { background: var(--status-waiting); box-shadow: 0 0 10px color-mix(in srgb, var(--status-waiting) 70%, transparent); }
+.app[data-style="tech"] .task-card.is-dragging { border-color: var(--accent-glow) !important; box-shadow: 0 0 0 1px var(--accent-glow), 0 18px 40px -16px color-mix(in srgb, var(--accent-glow) 70%, transparent) !important; }
+/* Cartão com cronômetro rodando: contorno vivo */
+.app[data-style="tech"] .task-card:has(.timer-elapsed) {
+  border-color: color-mix(in srgb, var(--accent-glow) 55%, var(--border)) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-glow) 25%, transparent), 0 10px 30px -14px color-mix(in srgb, var(--accent-glow) 70%, transparent);
+}
+.app[data-style="tech"] .task-card:has(.timer-elapsed)::after {
+  content: 'AO VIVO'; position: absolute; right: 12px; bottom: -8px; padding: 1px 7px 1px 16px; border-radius: 999px;
+  font: 600 9px/1.6 var(--mono); letter-spacing: .14em; color: var(--live-text);
+  border: 1px solid color-mix(in srgb, var(--accent-glow) 50%, var(--border)); background: var(--surface);
+  background-image: radial-gradient(circle at 8px 50%, var(--accent-glow) 2.5px, transparent 3.5px);
+}
+.app[data-style="tech"] .card-project { font-size: 11px; color: var(--muted); }
+.app[data-style="tech"] .card-title { color: var(--foreground) !important; font-size: 13.5px !important; line-height: 1.4; }
+.app[data-style="tech"] .card-bottom, .app[data-style="tech"] .card-time { border-color: var(--border) !important; }
+.app[data-style="tech"] .card-bottom > span:first-child { font-size: 11px; color: var(--muted); }
+.app[data-style="tech"] .mini-avatar { font-family: var(--mono); font-size: 9.5px; border: 1px solid var(--border-strong); background: var(--surface-subtle) !important; color: var(--muted) !important; }
+/* Botões de ↑ ↓ só aparecem ao passar o mouse ou focar o cartão: menos ruído, mesmas ações */
+.app[data-style="tech"] .task-card .dashboard-widget-controls { position: absolute; top: 8px; right: 42px; margin: 0; z-index: 1; opacity: 0; transition: opacity 140ms ease; }
+.app[data-style="tech"] .task-card:is(:hover, :focus-within) .dashboard-widget-controls { opacity: 1; }
+@media (hover: none) { .app[data-style="tech"] .task-card .dashboard-widget-controls { position: static; opacity: 1; margin-bottom: 6px; } }
+.app[data-style="tech"] .task-card .dashboard-widget-controls button { width: 26px !important; min-height: 26px !important; font-family: var(--mono); background: var(--surface-raised) !important; }
+/* Ações de tempo lado a lado e mais compactas */
+.app[data-style="tech"] .card-time { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
+.app[data-style="tech"] .card-time button { min-height: 32px !important; font-size: 11.5px !important; padding: 5px 8px !important; justify-content: center; }
+.app[data-style="tech"] .card-time button:last-child:not(:disabled) { color: var(--theme-accent) !important; }
+.app[data-style="tech"] .card-time button:last-child:not(:disabled):hover { border-color: color-mix(in srgb, var(--theme-accent) 55%, var(--border)) !important; background: color-mix(in srgb, var(--theme-accent) 8%, var(--surface)) !important; }
+.app[data-style="tech"] .card-time .timer-elapsed { color: var(--live-text); font-weight: 600; }
+.app[data-style="tech"] .card-link-jira { color: var(--theme-accent) !important; font-size: 11.5px !important; }
+
+/* Etiquetas de prioridade: contorno fino em vez de bloco */
+.app[data-style="tech"] .badge { border-radius: 6px; border: 1px solid currentColor; background: transparent !important; font-size: 10px !important; letter-spacing: .04em; text-transform: uppercase; font-weight: 650 !important; }
+.app[data-style="tech"] .badge.critical { color: var(--danger) !important; background: color-mix(in srgb, var(--danger) 10%, transparent) !important; }
+.app[data-style="tech"] .badge.high { color: var(--status-waiting) !important; }
+.app[data-style="tech"] .badge.medium { color: var(--theme-accent) !important; }
+.app[data-style="tech"] .badge.low { color: var(--status-todo) !important; }
+.app[data-style="tech"] .badge.todo { color: var(--status-todo) !important; }
+.app[data-style="tech"] .badge.doing { color: var(--live-text) !important; }
+.app[data-style="tech"] .badge.waiting { color: var(--status-waiting) !important; }
+.app[data-style="tech"] .badge.done { color: var(--status-done) !important; }
+
+/* Barra de tempo realizado × estimado */
+.app[data-style="tech"] .time-progress-track { height: 4px !important; border-radius: 4px; background: color-mix(in srgb, var(--border) 80%, transparent) !important; overflow: hidden; }
+.app[data-style="tech"] .time-progress-track > i { background: linear-gradient(90deg, var(--theme-accent), var(--accent-glow)) !important; box-shadow: 0 0 8px color-mix(in srgb, var(--accent-glow) 60%, transparent); }
+.app[data-style="tech"] .time-progress.near .time-progress-track > i { background: var(--status-waiting) !important; box-shadow: none; }
+.app[data-style="tech"] .time-progress.over .time-progress-track > i { background: var(--danger) !important; box-shadow: none; }
+.app[data-style="tech"] .project-progress > div, .app[data-style="tech"] .project-progress i { border-radius: 4px; }
+
+/* ---------- 10. Tabelas e listas ---------- */
+.app[data-style="tech"] th { font-family: var(--mono); font-size: 10px !important; letter-spacing: .12em !important; text-transform: uppercase; color: var(--muted) !important; background: var(--surface-subtle) !important; }
+.app[data-style="tech"] td { border-color: var(--border) !important; }
+.app[data-style="tech"] tbody tr { transition: background-color 120ms ease; }
+.app[data-style="tech"] tbody tr:hover { background: color-mix(in srgb, var(--theme-accent) 6%, transparent) !important; }
+
+/* ---------- 11. Avisos ---------- */
+.app[data-style="tech"] .deadline-banner, .app[data-style="tech"] .update-banner {
+  border: 1px solid color-mix(in srgb, var(--status-waiting) 40%, var(--border)) !important;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--status-waiting) 10%, var(--surface)), var(--surface) 70%) !important;
+}
+.app[data-style="tech"] .deadline-banner-icon { color: var(--status-waiting) !important; background: color-mix(in srgb, var(--status-waiting) 14%, transparent) !important; }
+.app[data-style="tech"] .error { border: 1px solid color-mix(in srgb, var(--danger) 45%, var(--border)) !important; background: color-mix(in srgb, var(--danger) 9%, var(--surface)) !important; }
+
+/* ---------- 12. Paleta de busca (Ctrl+K) ---------- */
+.app[data-style="tech"] .palette-input { border-color: var(--border) !important; }
+.app[data-style="tech"] .palette-option[aria-selected="true"] { background: color-mix(in srgb, var(--theme-accent) 12%, transparent) !important; color: var(--foreground) !important; box-shadow: inset 2px 0 0 var(--accent-glow); }
+.app[data-style="tech"] .palette-group { font-family: var(--mono); letter-spacing: .14em; }
+
+/* ---------- 13. Movimento: só onde explica estado ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  .app[data-style="tech"] .timer-desk-row:not(:has(> small:not(.timer-reminder)))::before { animation: tech-pulse 1.8s ease-in-out infinite; }
+  .app[data-style="tech"] .task-card:has(.timer-elapsed)::after { animation: tech-blink 1.8s ease-in-out infinite; }
+  .app[data-style="tech"] .page-heading { animation: tech-rise 320ms cubic-bezier(.16, 1, .3, 1) both; }
+}
+@keyframes tech-pulse { 0%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-glow) 25%, transparent), 0 0 12px var(--accent-glow); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent-glow) 0%, transparent), 0 0 4px var(--accent-glow); } }
+@keyframes tech-blink { 0%, 100% { background-image: radial-gradient(circle at 8px 50%, var(--accent-glow) 2.5px, transparent 3.5px); } 50% { background-image: radial-gradient(circle at 8px 50%, color-mix(in srgb, var(--accent-glow) 25%, transparent) 2.5px, transparent 3.5px); } }
+@keyframes tech-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- 14. Telas pequenas ---------- */
+@media (max-width: 820px) {
+  .app[data-style="tech"] nav .nav-item:has([aria-current="page"])::before { left: -10px; }
+  .app[data-style="tech"] .timer-desk-row .timer-elapsed { font-size: 14px; }
+}
+@media (forced-colors: active) {
+  .app[data-style="tech"]::before, .app[data-style="tech"] .column::before, .app[data-style="tech"] :is(.panel, .stat, .project-card)::after, .app[data-style="tech"] .task-card:has(.timer-elapsed)::after { display: none !important; }
+}

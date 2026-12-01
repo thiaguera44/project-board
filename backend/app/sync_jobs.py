@@ -63,6 +63,9 @@ def dispatch(provider,operation,data):
                 return {'sent':bool(sync_status(data['task_id'],True))}
             return jm.send_status(data['task_id']) if data.get('task_id') else jm.send_statuses()
         if operation=='check':return jr.check_entry(data['entry_id'])
+        if operation=='refresh':
+            from app.jira_refresh import refresh_linked
+            return refresh_linked(data.get('keys'),data.get('fields'),data.get('overwrite_conflicts',False))
     raise HTTPException(422,'Operação de sincronização inválida.')
 
 def execute(job_id):

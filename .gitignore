@@ -44,3 +44,14 @@ build/
 
 # Windows
 Thumbs.db
+
+# Files moved aside by atualizar-app.ps1 when a version removes them
+_arquivos-removidos/
+
+# Local logs and release helpers
+atualizacao.log
+git-commit.log
+publicar-versao.log
+.commit-msg.txt
+.release-notes.md
+.impeccable/

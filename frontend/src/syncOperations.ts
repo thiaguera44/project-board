@@ -10,6 +10,7 @@ export function syncOperation(path:string,method:string,body?:unknown):SyncOpera
   match=url.pathname.match(/\/tasks\/(\d+)\/(hours|status)$/);
   if(match&&method==='POST')return {provider:'jira',operation:match[2],data:{task_id:Number(match[1])}};
   if(method==='POST'&&path.endsWith('/hours/send'))return {provider:'jira',operation:'hours',data};
+  if(method==='POST'&&url.pathname==='/integrations/jira/refresh')return {provider:'jira',operation:'refresh',data};
   if(method==='POST'&&path.endsWith('/statuses/send'))return {provider:'jira',operation:'status',data};
  }
  return null;

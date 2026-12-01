@@ -22,9 +22,14 @@ try {
 & $python -m pip install -r (Join-Path $root 'backend\requirements-desktop.txt')
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar as dependências do desktop.' }
 
+$icon = Join-Path $root 'assets\joao-runit.ico'
+$iconArgs = @()
+if (Test-Path $icon) { $iconArgs = @('--icon', $icon) }
+
 Push-Location $root
 try {
-    & $python -m PyInstaller --noconfirm --clean --windowed --onefile --name ProjectBoard `
+    & $python -m PyInstaller --noconfirm --clean --windowed --onefile --name JoaoRunIt `
+        @iconArgs `
         --paths backend `
         --add-data 'frontend/dist;frontend/dist' `
         --collect-all webview `
@@ -35,4 +40,4 @@ try {
     Pop-Location
 }
 
-Write-Host "Executável: $root\dist\ProjectBoard.exe"
+Write-Host "Executável: $root\dist\JoaoRunIt.exe"

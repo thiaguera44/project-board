@@ -6,9 +6,10 @@ async function request(path:string,method='GET',body?:unknown){
  if(!response.ok){const error=await response.json().catch(()=>null);throw new Error(typeof error?.detail==='string'?error.detail:'Não foi possível salvar. Verifique os campos.')}
  return response.json();
 }
-export async function apiRequest(path:string,method='GET',body?:unknown){
+/** `quiet` skips the confirmation toast (used by background work such as the sync on open). */
+export async function apiRequest(path:string,method='GET',body?:unknown,options:{quiet?:boolean}={}){
  const operation=syncOperation(path,method,body);
- if(!operation){const result=await request(path,method,body);if(method!=='GET'&&path!=='/preferences'&&!path.startsWith('/sync/jobs'))window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:'Operação concluída.'}));return result;}
+ if(!operation){const result=await request(path,method,body);if(method!=='GET'&&!options.quiet&&path!=='/preferences'&&!path.startsWith('/sync/jobs'))window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:'Operação concluída.'}));return result;}
  let job=await request('/sync/jobs','POST',operation);
  window.dispatchEvent(new Event('sync-job-created'));
  while(job.state==='queued'||job.state==='running'){
@@ -17,7 +18,7 @@ export async function apiRequest(path:string,method='GET',body?:unknown){
  }
  window.dispatchEvent(new Event('sync-job-finished'));
  if(job.state==='failed')throw new Error(job.error||job.message);
- window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:job.state==='partial'?'Operação concluída com observações. Confira as sincronizações.':'Sincronização concluída.'}));
+ if(!options.quiet)window.dispatchEvent(new CustomEvent('workspace-feedback',{detail:job.state==='partial'?'Operação concluída com observações. Confira as sincronizações.':'Sincronização concluída.'}));
  return job.result;
 }
 

@@ -50,7 +50,7 @@ def export_backup():
             'exported_at': datetime.now(timezone.utc).isoformat(),
             'profile': {'display_name': profile.display_name} if profile else None,
             'settings': {
-                'board_name': settings.board_name if settings else 'project-board',
+                'board_name': settings.board_name if settings else 'João RunIt',
                 'theme': settings.theme if settings else 'azul',
                 'appearance': settings.appearance if settings else 'light',
                 'notifications_enabled': settings.notifications_enabled if settings else True,

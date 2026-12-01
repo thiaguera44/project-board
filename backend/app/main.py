@@ -14,7 +14,7 @@ bundle_root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[2])
 web_dir = Path(os.getenv('PROJECT_BOARD_WEB_DIR', str(bundle_root / 'frontend' / 'dist')))
 from app.migrations import lifespan
 
-app = FastAPI(title='Project Board API', lifespan=lifespan)
+app = FastAPI(title='João RunIt API', lifespan=lifespan)
 # The board payload is repetitive JSON; compressing it cuts transfer and parsing time.
 app.add_middleware(GZipMiddleware, minimum_size=2048)
 
@@ -29,7 +29,7 @@ async def desktop_origin_check(request: Request, call_next):
 @app.get('/')
 def home():
     index = web_dir / 'index.html'
-    return FileResponse(index) if index.is_file() else {'message':'Project Board API'}
+    return FileResponse(index) if index.is_file() else {'message':'João RunIt API'}
 
 @app.get('/timer')
 def timer_window():

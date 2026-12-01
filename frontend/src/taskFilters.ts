@@ -17,6 +17,10 @@ export function matchesTaskFilter(task:Task,board:Board,filter:TaskFilter,profil
  if(filter.assigneeFilter&&normalize(task.assignee)!==normalize(filter.assigneeFilter))return false;
  if(filter.specialFilter==='mine'&&(!profileName.trim()||normalize(task.assignee)!==normalize(profileName)))return false;
  if(filter.specialFilter==='overdue'&&(!task.due_date||task.due_date>=today||task.status==='done'))return false;
+ if(filter.specialFilter==='week'){
+  const limit=new Date(today+'T12:00:00');limit.setDate(limit.getDate()+7);
+  if(!task.due_date||task.status==='done'||task.due_date>limit.toLocaleDateString('en-CA'))return false;
+ }
  // Runrun.it was retired; saved filters that still point to it show nothing until changed.
  if(filter.specialFilter==='pending_runrun')return false;
  if(filter.specialFilter==='pending_jira'&&(!task.jira||!board.entries.some(entry=>entry.task_id===task.id&&(!entry.jira_state||['pending','failed'].includes(entry.jira_state)))))return false;

@@ -26,6 +26,20 @@ class UpdaterTest(unittest.TestCase):
         self.assertEqual(info['latest_version'], '1.2.0')
         self.assertFalse(updater.release_info({'tag_name':'v1.1.0','assets':[]}, '1.1.0')['available'])
 
+    def test_renamed_executable_is_preferred_and_old_name_still_works(self):
+        asset = lambda name: {'name': name, 'browser_download_url': f'https://github.com/thiaguera44/project-board/releases/download/v2.0.0/{name}', 'digest': ''}
+        both = updater.release_info({'tag_name': 'v2.0.0', 'assets': [asset('ProjectBoard.exe'), asset('JoaoRunIt.exe')]}, '1.0.0')
+        self.assertTrue(both['asset_url'].endswith('/JoaoRunIt.exe'))
+        old = updater.release_info({'tag_name': 'v2.0.0', 'assets': [asset('ProjectBoard.exe')]}, '1.0.0')
+        self.assertTrue(old['asset_url'].endswith('/ProjectBoard.exe'))
+
+    def test_installed_copy_updates_through_the_setup_program(self):
+        asset = lambda name: {'name': name, 'browser_download_url': f'https://github.com/thiaguera44/project-board/releases/download/v2.0.0/{name}', 'digest': ''}
+        payload = {'tag_name': 'v2.0.0', 'assets': [asset('JoaoRunIt.exe'), asset('JoaoRunIt-Setup.exe')]}
+        self.assertTrue(updater.release_info(payload, '1.0.0', installed=True)['asset_url'].endswith('/JoaoRunIt-Setup.exe'))
+        self.assertTrue(updater.release_info(payload, '1.0.0')['asset_url'].endswith('/JoaoRunIt.exe'))
+        self.assertFalse(updater.release_info({'tag_name': 'v2.0.0', 'assets': [asset('JoaoRunIt.exe')]}, '1.0.0', installed=True)['download_ready'])
+
     def test_download_requires_github_executable_and_checks_digest(self):
         content = b'MZ' + b'x' * 2048
         import hashlib

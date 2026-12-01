@@ -19,7 +19,7 @@ class TaskFilterInput(BaseModel):
     status: Literal['','todo','doing','waiting','done'] = ''
     labelFilter: str = Field(default='',max_length=20)
     assigneeFilter: str = Field(default='',max_length=80)
-    specialFilter: Literal['','mine','overdue','pending_runrun','pending_jira'] = ''
+    specialFilter: Literal['','mine','overdue','week','pending_runrun','pending_jira'] = ''
 
 class SavedFilterInput(TaskFilterInput):
     id: str = Field(min_length=1,max_length=80)
@@ -31,6 +31,7 @@ class InterfacePreferencesInput(BaseModel):
     cardFields: dict[Literal['assignee','due','estimate','labels','integrations','checklist','comments'],bool] = Field(default_factory=dict,max_length=7)
     cardMode: Literal['compact','detailed'] = 'detailed'
     density: Literal['compact','comfortable'] = 'comfortable'
+    visualStyle: Literal['tech','classic'] = 'tech'
     dashboardHidden: list[str] = Field(default_factory=list,max_length=9)
     dashboardOrder: list[str] = Field(default_factory=list,max_length=9)
 
@@ -55,7 +56,7 @@ class InterfacePreferencesInput(BaseModel):
     status: Literal['', 'todo', 'doing', 'waiting', 'done'] = ''
     labelFilter: str = Field(default='', max_length=20)
     assigneeFilter: str = Field(default='',max_length=80)
-    specialFilter: Literal['','mine','overdue','pending_runrun','pending_jira'] = ''
+    specialFilter: Literal['','mine','overdue','week','pending_runrun','pending_jira'] = ''
     savedFilters: list[SavedFilterInput] = Field(default_factory=list,max_length=30)
     calendarView: Literal['month', 'week'] = 'month'
     sections: dict[str, bool] = Field(default_factory=dict, max_length=30)
@@ -261,7 +262,7 @@ class BackupPayload(BaseModel):
     format_version: Literal[1]
     exported_at: str
     profile: ProfileInput | None = None
-    settings: SettingsInput = SettingsInput(board_name='project-board')
+    settings: SettingsInput = SettingsInput(board_name='João RunIt')
     jira_links:list[BackupJiraLink]=[]
     jira_worklogs:list[BackupJiraWorklog]=[]
     jira_projects:list[BackupJiraProject]=[]

@@ -2,7 +2,95 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
-## [1.3.0] — 2026-12-01
+## [1.9.0] — 2026-12-01 · visual Tech
+
+### Adicionado
+
+- **Visual "Tech"**, agora o padrão: fundo com grade de pontos e luz ambiente discreta, linhas finas de luz no topo dos painéis, numerais monoespaçados para tempo, contagens e datas, e brilho apenas onde algo está vivo (cronômetro rodando, item ativo, foco).
+- Cronômetro em destaque: a barra do topo mostra um indicador pulsante e o tempo em evidência; o cartão com cronômetro rodando ganha contorno aceso e o selo "AO VIVO".
+- Kanban com faixa de cor por status no topo de cada coluna, contadores em pílula e etiquetas de prioridade/status em contorno fino, com as mesmas cores em todo o app.
+- Opção **Personalizar › Visualização e organização › Visual** para voltar ao visual **Clássico** a qualquer momento (salva nas preferências).
+
+### Alterado
+
+- Nos cartões do Kanban, os botões ↑ ↓ aparecem ao passar o mouse ou focar o cartão (continuam acessíveis pelo teclado e sempre visíveis em telas de toque), e as ações de tempo ficam lado a lado.
+- As cinco paletas (Azul, Verde, Roxo, Terracota, Grafite) ganharam versões mais vivas no visual Tech, nos modos claro e escuro, mantendo contraste mínimo de 4,5:1 nos textos.
+
+### Compatibilidade
+
+- Nenhuma mudança de dados ou de fluxo. O visual Clássico é exatamente o da versão 1.8.0.
+- Movimento reduzido do Windows desliga o pulso e as transições; o modo de alto contraste remove os efeitos decorativos.
+
+## [1.8.0] — 2026-12-01 · instalador
+
+### Adicionado
+
+- **Instalador (`JoaoRunIt-Setup.exe`)** para enviar a colegas: instala por usuário, sem senha de administrador, cria atalhos, verifica o WebView2 e aparece em Aplicativos instalados com desinstalação (que pergunta se os dados devem ser apagados; o padrão é manter). Detalhes em `docs/instalador.md`.
+- O `atualizar-app.cmd` gera o instalador (instalando o Inno Setup na primeira vez) e atualiza a instalação deste computador, se houver.
+
+### Alterado
+
+- O aplicativo passa a ser gerado em pasta (`dist\JoaoRunIt\`), que abre mais rápido e costuma gerar menos alertas de antivírus.
+- Cópias instaladas se atualizam pelo instalador publicado no GitHub (`JoaoRunIt-Setup.exe`), em silêncio, e reabrem o app ao terminar.
+
+## [1.7.0] — 2026-12-01 · João RunIt
+
+### Alterado
+
+- **Novo nome: João RunIt.** Janela, notificações, janela dos cronômetros e backups exportados passam a usar o novo nome. O executável agora é `JoaoRunIt.exe`.
+- Quadros que ainda tinham o nome padrão antigo ("project-board" ou "Project Board") passam a se chamar "João RunIt". Um nome escolhido por você é mantido.
+- Ícone próprio no executável, na barra de tarefas e no menu lateral.
+
+### Compatibilidade
+
+- Os dados continuam na mesma pasta (`%LOCALAPPDATA%\Project Board`): nada é movido nem migrado de lugar.
+- A atualização automática aceita tanto `JoaoRunIt.exe` quanto `ProjectBoard.exe` nas versões publicadas no GitHub.
+- Na atualização, o `dist\ProjectBoard.exe` antigo é movido para `_arquivos-removidos`. Atalhos fixados no executável antigo precisam ser refeitos uma vez.
+
+## [1.6.0] — 2026-12-01 · acabamento visual (etapa 3 de 3)
+
+### Adicionado
+
+- **Busca rápida (Ctrl+K):** abre uma caixa única para ir a qualquer tela, criar tarefa, projeto ou lançamento de horas e abrir qualquer tarefa ou projeto pelo nome ou pela chave do Jira. Funciona sem acentos e só com o teclado (setas e Enter). Também abre pelo atalho "Ctrl K" na caixa de busca do topo.
+
+### Alterado
+
+- Visual mais calmo: sem o brilho que seguia o mouse, sem efeito de vidro, superfícies com uma borda só e sem sombras empilhadas; os cartões não "pulam" ao passar o mouse.
+- Uma escala de texto única (títulos menores e mais firmes) e controles um pouco mais compactos.
+- Cores com significado: os ícones dos resumos ficam neutros; a cor de destaque aparece só onde há algo a fazer (horas pendentes de envio ao Jira) e o vermelho só quando há atraso.
+- Cartões do Kanban mostram a prioridade crítica ou alta como uma faixa fina na borda.
+- A tela Hoje só mostra "Prazos próximos" quando existe algum prazo.
+- Verde, âmbar e vermelho passaram a ser cores do tema, corretas também no modo escuro.
+- Personalizar ficou só com densidade, tipo de cartão e informações exibidas (sem os painéis do antigo Dashboard).
+
+### Removido
+
+- Código que não era mais usado: tela de Calendário, Dashboard antigo, página de Etiquetas, componentes do Runrun.it e o efeito de luz do fundo (que também consumia processamento a cada movimento do mouse).
+
+## [1.5.0] — 2026-12-01 · Jira no dia a dia (etapa 2 de 3)
+
+### Adicionado
+
+- **Sincronizar ao abrir:** ao iniciar, o aplicativo atualiza em segundo plano as tarefas já importadas do Jira. Não cria tarefas nem projetos e preserva o que foi alterado só aqui. Pode ser desligado na área Jira.
+- **Resumo do Jira:** conexão, última sincronização, tarefas vinculadas, horas pendentes e o botão "Sincronizar agora".
+- **Conflitos explicados:** quando o mesmo campo mudou aqui e no Jira, a área Jira mostra "No Jira" × "Aqui" com os botões "Usar o do Jira" e "Manter o daqui". A tela Hoje avisa quando há conflitos.
+- **Projetos de épico seguem o épico:** quando o status do épico muda no Jira, o projeto acompanha (planejado, em andamento ou concluído). Uma escolha local vale até o épico mudar de novo.
+- **Vincular rápido:** em projetos que já trabalham com o Jira, os cartões sem vínculo oferecem "Vincular ao Jira" com busca direta. Quadros pessoais não mostram o botão.
+- **Fim do dia:** a antiga Revisão diária ganhou três passos (conferir lançamentos, tarefas sem horas, enviar), o botão "Enviar todos os disponíveis", a conferência de envios incertos e o vínculo de registros sem Jira na própria linha.
+
+## [1.4.0] — 2026-12-01 · navegação simplificada (etapa 1 de 3)
+
+### Alterado
+
+- O menu passa de 14 telas para 5 áreas: **Hoje**, **Tarefas**, **Horas**, **Projetos** e **Jira**. Arquivados, Lixeira e Personalizar ficam no bloco Configurações.
+- **Hoje** substitui o Dashboard: horas do dia, tarefas em andamento, horas pendentes de envio ao Jira (com atalho para revisar e enviar) e prazos dos próximos 7 dias.
+- **Tarefas** abre no Quadro Kanban, com a Lista ao lado e filtros rápidos: Minhas, Atrasadas, Vencem em 7 dias e Horas pendentes no Jira.
+- **Projetos** reúne os relatórios; **Jira** reúne conexão, importação, envios e status.
+- O formulário de tarefa ficou com os campos essenciais. Etiquetas, dependências, recorrência, checklist, anexos e anotações saíram da interface, mas os dados existentes são preservados ao editar.
+- O Calendário deu lugar ao filtro "Vencem em 7 dias"; o histórico de movimentações fica dentro de cada tarefa.
+- Projetos e tarefas pessoais (sem Jira) continuam com criação completa.
+
+## [1.3.0] — 2026-12-01 · melhorias de uso e confiabilidade
 
 ### Novidades
 

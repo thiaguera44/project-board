@@ -249,7 +249,12 @@ def projects_and_workflow(connection):
         AND NOT EXISTS (SELECT 1 FROM tasks WHERE tasks.project_id=projects.id AND tasks.status<>'done')""")
 
 
-MIGRATIONS = ((1, 'legacy_columns', legacy_columns), (2, 'reference_integrity', reference_integrity), (3, 'interface_preferences', interface_preferences), (4, 'trash_items', trash_items), (5, 'automatic_backup_settings', automatic_backup_settings), (6, 'task_activity', task_activity), (7, 'jira_tables', jira_tables), (8, 'jira_refinements', jira_refinements), (9, 'jira_reconciliation', jira_reconciliation), (10, 'background_jobs', background_jobs), (11, 'jira_epic_projects', jira_epic_projects), (12, 'time_tracking_and_cleanup', time_tracking_and_cleanup), (13, 'projects_and_workflow', projects_and_workflow))
+def app_rename(connection):
+    """João RunIt: a board still named after the old defaults takes the new app name."""
+    connection.exec_driver_sql("UPDATE workspace_settings SET board_name = ? WHERE lower(trim(board_name)) IN ('project-board', 'project board')", ('João RunIt',))
+
+
+MIGRATIONS = ((1, 'legacy_columns', legacy_columns), (2, 'reference_integrity', reference_integrity), (3, 'interface_preferences', interface_preferences), (4, 'trash_items', trash_items), (5, 'automatic_backup_settings', automatic_backup_settings), (6, 'task_activity', task_activity), (7, 'jira_tables', jira_tables), (8, 'jira_refinements', jira_refinements), (9, 'jira_reconciliation', jira_reconciliation), (10, 'background_jobs', background_jobs), (11, 'jira_epic_projects', jira_epic_projects), (12, 'time_tracking_and_cleanup', time_tracking_and_cleanup), (13, 'projects_and_workflow', projects_and_workflow), (14, 'app_rename', app_rename))
 
 
 def migrate(engine):

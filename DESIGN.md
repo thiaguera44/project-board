@@ -20,6 +20,17 @@ Direção confirmada: uma ferramenta profissional, calma e precisa, inspirada na
 - Física do Kanban: cartões pousam com uma mola curta, elevam durante o arraste e mantêm movimento reduzido como alternativa sem animação.
 - Escala: colunas extensas carregam tarefas progressivamente perto da área visível; listas secundárias usam contenção de renderização para preservar a resposta da interface.
 
+## Visual Tech (1.9, padrão)
+
+Camada `frontend/src/tech.css`, ativa com `.app[data-style="tech"]`; o visual Clássico segue intacto.
+
+- Ideia: painel de controle discreto. A estrutura e os textos não mudam; a luz só aparece onde algo está vivo (cronômetro rodando, item ativo, foco).
+- Fundo: grade de pontos de 22px com luz ambiente estática nos cantos, esmaecendo para baixo. Sem efeitos que sigam o ponteiro.
+- Tipografia: Segoe UI Variable no texto; Cascadia Mono (alternativa Consolas) em tempo, contagens, datas, cabeçalhos de tabela e rótulos curtos em maiúsculas.
+- Cor: tokens `--theme-*` por paleta e modo, mais `--accent-glow` (brilho decorativo) e `--live-text` (texto de estado ativo com contraste ≥ 4,5:1). Status: a fazer = ardósia, fazendo = brilho da paleta, em aguardo = âmbar, concluído = verde.
+- Superfícies: borda de 1px, linha de luz no topo dos painéis, cabeçalho e menu translúcidos com desfoque; conteúdo e formulários sólidos.
+- Movimento: pulso do cronômetro, piscar do selo "AO VIVO" e entrada do título; tudo desligado com movimento reduzido. Alto contraste remove os decorativos.
+
 ## Restrições
 
 Preservar funcionalidades, textos factuais, dados, paletas e preferências de densidade. O projeto usa CSS próprio; aplicar os princípios de composição, variantes e tokens sem uma migração estrutural para Tailwind/shadcn neste trabalho.

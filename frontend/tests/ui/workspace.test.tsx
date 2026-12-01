@@ -32,15 +32,18 @@ beforeEach(()=>{
   throw new Error(`Consulta não prevista no teste: ${method} ${path}`);
  });
 });
-async function workspace(){render(<InterfacePreferencesProvider><App/></InterfacePreferencesProvider>);await screen.findByRole('heading',{name:'Tudo sob controle.'});return userEvent.setup();}
+async function workspace(){render(<InterfacePreferencesProvider><App/></InterfacePreferencesProvider>);await screen.findByRole('heading',{name:'Hoje'});return userEvent.setup();}
 describe('Fluxos principais da interface',()=>{
  it('edita uma tarefa e mostra o valor salvo',async()=>{
+  data.tasks[0]={...data.tasks[0],label_ids:[7],dependency_ids:[2],recurrence:'weekly',recurrence_end:'2026-12-31'};
   const user=await workspace();await user.click(within(screen.getByRole('navigation')).getByRole('button',{name:/^Tarefas/}));
   await user.click(screen.getByRole('button',{name:'Editar Entrega'}));
+  expect(screen.queryByText('Checklist')).not.toBeInTheDocument();expect(screen.queryByText('Etiquetas')).not.toBeInTheDocument();
   const dialog=screen.getByRole('dialog',{name:'Editar tarefa'}),title=within(dialog).getByRole('textbox',{name:'Título'});
   expect(title).toHaveFocus();await user.clear(title);await user.type(title,'Entrega revisada');await user.click(within(dialog).getByRole('button',{name:'Salvar'}));
   await waitFor(()=>expect(screen.queryByRole('dialog')).not.toBeInTheDocument());expect(screen.getByRole('button',{name:'Entrega revisada'})).toBeInTheDocument();
-  expect(apiRequest).toHaveBeenCalledWith('/tasks/1','PUT',expect.objectContaining({title:'Entrega revisada'}));
+  // Fields that left the form keep their saved values.
+  expect(apiRequest).toHaveBeenCalledWith('/tasks/1','PUT',expect.objectContaining({title:'Entrega revisada',label_ids:[7],dependency_ids:[2],recurrence:'weekly',recurrence_end:'2026-12-31'}));
  });
  it('preserva o rascunho ao cancelar e permite descartar explicitamente',async()=>{
   const user=await workspace();await user.click(screen.getAllByRole('button',{name:'Editar Entrega'})[0]);

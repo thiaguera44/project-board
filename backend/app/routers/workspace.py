@@ -109,7 +109,7 @@ def get_settings():
     with Session(db.engine) as s:
         row = s.get(WorkspaceSettings, 1)
         return {
-            'board_name': row.board_name if row else 'project-board',
+            'board_name': row.board_name if row else 'João RunIt',
             'theme': row.theme if row else 'azul',
             'appearance': row.appearance if row else 'light',
             'notifications_enabled': row.notifications_enabled if row else True,

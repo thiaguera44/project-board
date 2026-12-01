@@ -1,0 +1,21 @@
+import { it,expect,vi } from 'vitest';
+import { render,screen,waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import JiraOverview,{ type JiraRefreshResult } from '../../src/JiraOverview';
+import { apiRequest } from '../../src/api';
+vi.mock('../../src/api',()=>({apiRequest:vi.fn()}));
+const conflict=(field:string,local:string|number,remote:string|number)=>({task_id:1,issue_key:'ION-7',title:'Proposta',field,local,remote});
+it('explica cada conflito e resolve pelo Jira ou mantendo o valor local',async()=>{
+ vi.mocked(apiRequest).mockImplementation(async(path)=>path==='/integrations/jira'?{configured:true,site:'https://ion.atlassian.net'}:path==='/integrations/jira/preferences'?{refresh_on_open:true,last_refresh_at:''}:{kept:['title']});
+ const result:JiraRefreshResult={checked:3,updated:1,skipped:[],projects_updated:0,refreshed_at:'2026-12-01T13:00:00+00:00',conflicts:[conflict('status','doing','waiting'),conflict('title','Proposta v2','Proposta final')]};
+ const onResult=vi.fn(),onChanged=vi.fn().mockResolvedValue(undefined),user=userEvent.setup();
+ render(<JiraOverview result={result} linkedTasks={5} pendingEntries={2} pendingHours={1.5} onResult={onResult} onChanged={onChanged} onReview={vi.fn()}/>);
+ expect((await screen.findByText('conflitos para decidir')).previousElementSibling).toHaveTextContent('2');
+ expect(screen.getByText('Em aguardo')).toBeInTheDocument();expect(screen.getByText('Fazendo')).toBeInTheDocument();
+ await user.click(screen.getAllByRole('button',{name:'Manter o daqui'})[1]);
+ await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/refresh/keep','POST',{issue_key:'ION-7',fields:['title']}));
+ expect(onResult).toHaveBeenLastCalledWith(expect.objectContaining({conflicts:[result.conflicts[0]]}));
+ await user.click(screen.getAllByRole('button',{name:'Usar o do Jira'})[0]);
+ await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/refresh','POST',{keys:['ION-7'],fields:['status'],overwrite_conflicts:true}));
+ expect(onChanged).toHaveBeenCalled();
+});

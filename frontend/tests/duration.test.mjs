@@ -132,3 +132,14 @@ test('relatórios usam o dia local de trabalho quando informado',()=>{
  assert.equal(filterReportEntries(entries,[{id:10,project_id:1}],'2026-12-01','2026-12-01','').length,1);
  assert.match(reportCsv(entries,[{id:10,project_id:1}],[{id:1,name:'P'}]),/01\/12\/2026/);
 });
+
+test('filtro de 7 dias inclui atrasadas e próximas, exclui concluídas e distantes',()=>{
+ const base={id:1,title:'T',project_id:1,status:'todo',priority:'low',assignee:'Ana',label_ids:[]};
+ const board={projects:[],labels:[],entries:[]};
+ const week=(task)=>matchesTaskFilter(task,board,{...emptyTaskFilter,specialFilter:'week'},'Ana','2026-12-01');
+ assert.equal(week({...base,due_date:'2026-11-20'}),true);
+ assert.equal(week({...base,due_date:'2026-12-08'}),true);
+ assert.equal(week({...base,due_date:'2026-12-09'}),false);
+ assert.equal(week({...base,due_date:'2026-12-03',status:'done'}),false);
+ assert.equal(week({...base,due_date:''}),false);
+});

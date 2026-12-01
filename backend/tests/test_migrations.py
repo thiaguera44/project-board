@@ -25,6 +25,14 @@ class MigrationTests(unittest.TestCase):
             self.assertEqual(before, connection.exec_driver_sql('SELECT * FROM schema_migrations').all())
         self.assertEqual(len(before), len(migrations.MIGRATIONS))
 
+    def test_app_rename_only_replaces_the_old_default_name(self):
+        for old, expected in (('project-board', 'João RunIt'), ('Project Board', 'João RunIt'), ('Meu quadro', 'Meu quadro')):
+            with self.engine.begin() as connection:
+                connection.exec_driver_sql('DELETE FROM workspace_settings')
+                connection.exec_driver_sql("INSERT INTO workspace_settings (id, board_name, theme, appearance, notifications_enabled, wip_limit, timer_reminder_hours) VALUES (1, ?, 'azul', 'light', 1, 0, 3)", (old,))
+                migrations.app_rename(connection)
+                self.assertEqual(connection.exec_driver_sql('SELECT board_name FROM workspace_settings').scalar(), expected)
+
     def test_failed_upgrade_rolls_back_schema_and_version(self):
         def fail(connection):
             connection.exec_driver_sql('CREATE TABLE failed_upgrade (id INTEGER)')

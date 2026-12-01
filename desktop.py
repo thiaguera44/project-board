@@ -1,4 +1,4 @@
-"""Launch Project Board as a local Windows desktop application."""
+"""Launch João RunIt (formerly Project Board) as a local Windows desktop application."""
 
 import os
 import base64
@@ -18,7 +18,7 @@ from updater import APP_VERSION, check_latest_release, download_executable, vers
 
 
 def show_windows_notification(title: str, message: str) -> bool:
-    xml = (f'<toast><visual><binding template="ToastGeneric"><text>Project Board · {escape(title)}</text>'
+    xml = (f'<toast><visual><binding template="ToastGeneric"><text>João RunIt · {escape(title)}</text>'
            f'<text>{escape(message)}</text></binding></visual></toast>')
     xml_base64 = base64.b64encode(xml.encode('utf-8')).decode('ascii')
     script = f"""
@@ -77,7 +77,7 @@ class DesktopApi:
             self.timer_window.restore()
             return True
         window = webview.create_window(
-            'Cronômetros · Project Board', f'{self.base_url}/timer',
+            'Cronômetros · João RunIt', f'{self.base_url}/timer',
             width=390, height=340, min_size=(320, 180), on_top=True,
         )
         self.timer_window = window
@@ -86,7 +86,7 @@ class DesktopApi:
 
     def check_update(self) -> dict:
         try:
-            return {'status': 'ok', **check_latest_release(APP_VERSION)}
+            return {'status': 'ok', 'installed': installed_copy(), **check_latest_release(APP_VERSION, installed_copy())}
         except Exception:
             return {'status': 'error', 'current_version': APP_VERSION, 'message': 'Não foi possível consultar novas versões agora.'}
 
@@ -95,9 +95,19 @@ class DesktopApi:
             return {'status': 'error', 'message': 'A instalação automática está disponível no executável publicado.'}
         version_tuple(version)
         updates_dir = self.attachments_dir.parent / 'updates'
-        downloaded = download_executable(asset_url, updates_dir / f'ProjectBoard-{version}.exe', digest)
-        current = Path(sys.executable).resolve()
-        script = f"""
+        if installed_copy():
+            # Installed copy: run the new setup silently once this window closes; setup reopens the app.
+            downloaded = download_executable(asset_url, updates_dir / f'JoaoRunIt-Setup-{version}.exe', digest)
+            script = f"""
+$processId = {os.getpid()}
+$setup = '{str(downloaded).replace("'", "''")}'
+Wait-Process -Id $processId -ErrorAction SilentlyContinue
+Start-Process -FilePath $setup -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+"""
+        else:
+            downloaded = download_executable(asset_url, updates_dir / f'JoaoRunIt-{version}.exe', digest)
+            current = Path(sys.executable).resolve()
+            script = f"""
 $processId = {os.getpid()}
 $source = '{str(downloaded).replace("'", "''")}'
 $target = '{str(current).replace("'", "''")}'
@@ -177,7 +187,7 @@ Start-Process -FilePath $target
         selected = webview.windows[0].create_file_dialog(
             webview.FileDialog.SAVE,
             save_filename=safe_name,
-            file_types=('Backup do Project Board (*.json)',),
+            file_types=('Backup do João RunIt (*.json)',),
         )
         if not selected:
             return False
@@ -188,7 +198,7 @@ Start-Process -FilePath $target
         selected = webview.windows[0].create_file_dialog(
             webview.FileDialog.OPEN,
             allow_multiple=False,
-            file_types=('Backup do Project Board (*.json)',),
+            file_types=('Backup do João RunIt (*.json)',),
         )
         if not selected:
             return None
@@ -207,8 +217,14 @@ Start-Process -FilePath $target
         return True
 
 
+def installed_copy() -> bool:
+    """True when running from a copy made by the setup program (it leaves its uninstaller next to the app)."""
+    return bool(getattr(sys, 'frozen', False)) and (Path(sys.executable).resolve().parent / 'unins000.exe').exists()
+
+
 def main() -> None:
     app_data = Path(os.environ.get('LOCALAPPDATA', Path.home() / 'AppData' / 'Local'))
+    # The data folder keeps its original name so existing installs keep their database after the rename.
     data_dir = app_data / 'Project Board'
     data_dir.mkdir(parents=True, exist_ok=True)
     os.environ['PROJECT_BOARD_DATA_DIR'] = str(data_dir)
@@ -238,7 +254,7 @@ def main() -> None:
     notification_thread = Thread(target=notification_worker, args=(base_url, data_dir, notification_stop), daemon=True)
     notification_thread.start()
     try:
-        webview.create_window('Project Board', f'{base_url}/', width=1280, height=800, min_size=(900, 600), js_api=DesktopApi(base_url, data_dir))
+        webview.create_window('João RunIt', f'{base_url}/', width=1280, height=800, min_size=(900, 600), js_api=DesktopApi(base_url, data_dir))
         webview.start()
     finally:
         notification_stop.set()
