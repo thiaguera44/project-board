@@ -19,8 +19,45 @@ describe('Busca e segurança dos envios na interface',()=>{
   const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);
   await screen.findByRole('option',{name:'ION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'ION');
   await user.click(screen.getByRole('radio',{name:/Tarefas filtradas/}));expect(screen.getByRole('checkbox',{name:/Criar um projeto local para cada épico/})).toBeChecked();await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
-  expect(await screen.findByText('Este épico será usado como projeto local.')).toBeInTheDocument();await user.click(screen.getByRole('button',{name:'Importar seleção'}));
+  expect(await screen.findByText('Este épico será usado como projeto local.')).toBeInTheDocument();expect(screen.getByRole('button',{name:'Importar seleção'})).toBeDisabled();await user.click(screen.getByRole('checkbox',{name:'Importar ION-100 · Cliente A'}));await user.click(screen.getByRole('button',{name:'Importar seleção'}));
   await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/projects/ION/import','POST',expect.objectContaining({group_by_epic:true,keys:['ION-100']})));
+ });
+ it('começa sem nada marcado e "Marcar" pega só o que está no filtro',async()=>{
+  const row=(key:string,title:string)=>({key,values:{title},local:null,kind:'new',changes:[],conflicts:[],unavailable:false,remote_status:'A fazer',linked_count:0,issue_type:'Tarefa',is_epic:false});
+  vi.mocked(apiRequest).mockImplementation(async(path,method)=>{
+   if(path.includes('/projects?')||path.endsWith('/projects'))return [{key:'ION',name:'Implantação'}];
+   if(path.includes('/preview'))return [row('ION-1','Grifos treinamento'),row('ION-2','Grifos homologação'),row('ION-3','Spani instalação')];
+   if(path.endsWith('/import')&&method==='POST')return {created:2,updated:0,projects_created:0,tasks_moved:0,backup_created:true,skipped:[]};
+   throw new Error(path);
+  });
+  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);
+  await screen.findByRole('option',{name:'ION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'ION');
+  await user.click(screen.getByRole('radio',{name:/Tarefas filtradas/}));await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  for(const name of [/ION-1 ·/,/ION-2 ·/,/ION-3 ·/])expect(await screen.findByRole('checkbox',{name})).not.toBeChecked();
+  expect(screen.getByText(/Nada marcado ainda/)).toBeInTheDocument();
+  await user.type(screen.getByRole('textbox',{name:'Buscar nesta lista'}),'grifos');
+  await user.click(screen.getByRole('button',{name:'Marcar as filtradas (2)'}));
+  await user.clear(screen.getByRole('textbox',{name:'Buscar nesta lista'}));
+  expect(screen.getByRole('checkbox',{name:/ION-1 ·/})).toBeChecked();expect(screen.getByRole('checkbox',{name:/ION-2 ·/})).toBeChecked();expect(screen.getByRole('checkbox',{name:/ION-3 ·/})).not.toBeChecked();
+  expect(screen.getByRole('button',{name:'Marcar todas (3)'})).toBeInTheDocument();
+  await user.click(screen.getByRole('button',{name:'Importar seleção'}));
+  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/projects/ION/import','POST',expect.objectContaining({keys:['ION-1','ION-2']})));
+ });
+ it('"Marcar os filtrados" nos épicos respeita a busca digitada',async()=>{
+  vi.mocked(apiRequest).mockImplementation(async path=>{
+   if(path.includes('/projects?')||path.endsWith('/projects'))return [{key:'IION',name:'Implantação'}];
+   if(path.includes('/epics?'))return [{key:'IION-1',summary:'Grifos',status:'',done:false,assignee:'Thiago',imported:false},{key:'IION-2',summary:'Spani',status:'',done:false,assignee:'Thiago',imported:false},{key:'IION-3',summary:'Grifos Sul',status:'',done:false,assignee:'Thiago',imported:false}];
+   if(path.includes('/preview'))return [];
+   throw new Error(path);
+  });
+  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);
+  await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');
+  await user.click(screen.getByRole('button',{name:'Listar épicos'}));expect(await screen.findByRole('checkbox',{name:/IION-2 · Spani/})).not.toBeChecked();
+  await user.type(screen.getByRole('searchbox',{name:'Buscar épico'}),'grifos');
+  expect(screen.queryByRole('checkbox',{name:/IION-2 · Spani/})).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button',{name:'Marcar os filtrados (2)'}));
+  await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith(expect.stringMatching(/epic_keys=IION-1%2CIION-3(&|$)/)));
  });
  it('libera um vínculo indisponível e atualiza a prévia',async()=>{
   let released=false;

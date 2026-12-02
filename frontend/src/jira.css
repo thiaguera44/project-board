@@ -250,3 +250,20 @@
 }
 @media (max-width: 460px) { .app .jira-kpis { grid-template-columns: 1fr; } }
 @media (forced-colors: active) { .app .jira-tabs button[role="tab"][aria-selected="true"]::after { background: Highlight; } }
+
+/* Status Jira on cards, project cards and forms (1.15) */
+.app .card-jira-status { margin-top: 6px; }
+.app .jira-status-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--foreground); font-size: 11.5px; line-height: 1.2; cursor: pointer; }
+.app .jira-status-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .jira-status-chip > i { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 3px; background: var(--jira-info); color: #fff; font: 700 9px/1 var(--jira-mono, monospace); font-style: normal; flex: none; }
+.app .jira-status-chip svg { flex: none; color: var(--muted); }
+.app .jira-status-chip:hover:not(:disabled) { border-color: var(--jira-info); }
+.app .jira-status-chip:focus-visible { outline: 2px solid var(--jira-info); outline-offset: 2px; }
+.app .jira-status-chip.needs-choice { border-color: var(--jira-warning); color: var(--jira-warning); background: color-mix(in srgb, var(--jira-warning) 10%, var(--surface)); }
+.app .jira-status-chip.needs-choice svg { color: var(--jira-warning); }
+.app .jira-status-chip-editor { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; }
+.app .jira-status-chip-editor select { max-width: 100%; min-height: 28px; font-size: 12px; }
+.app .jira-status-chip-editor small { font-size: 11px; }
+.app .project-meta .jira-status-chip, .app .project-meta .jira-status-chip-editor { margin-left: 2px; }
+.app .jira-status-select small { display: block; margin-top: 4px; color: var(--muted); font-size: 11.5px; }
+@media (forced-colors: active) { .app .jira-status-chip.needs-choice { border-color: Highlight; } }

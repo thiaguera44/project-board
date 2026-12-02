@@ -49,7 +49,7 @@ class InterfacePreferencesInput(BaseModel):
         if len(values)!=len(set(values)) or any(value not in allowed for value in values):raise ValueError('Painéis inválidos.')
         return values
 
-    page: Literal['Dashboard', 'Projetos', 'Quadro Kanban', 'Calendário', 'Tarefas', 'Etiquetas', 'Horas registradas', 'Relatórios', 'Histórico', 'Arquivados', 'Lixeira', 'Integrações', 'Sincronizações', 'Revisão diária'] = 'Projetos'
+    page: Literal['Hoje', 'Dashboard', 'Projetos', 'Quadro Kanban', 'Calendário', 'Tarefas', 'Etiquetas', 'Horas registradas', 'Relatórios', 'Histórico', 'Arquivados', 'Lixeira', 'Integrações', 'Sincronizações', 'Revisão diária'] = 'Projetos'
     collapsed: bool = False
     query: str = Field(default='', max_length=200)
     project: str = Field(default='', max_length=20)
@@ -60,6 +60,9 @@ class InterfacePreferencesInput(BaseModel):
     specialFilter: Literal['','mine','overdue','week','pending_runrun','pending_jira'] = ''
     savedFilters: list[SavedFilterInput] = Field(default_factory=list,max_length=30)
     calendarView: Literal['month', 'week'] = 'month'
+    # Release notes: last version whose "what's new" was shown, and an update the person chose to postpone.
+    lastSeenVersion: str = Field(default='', pattern=r'^$|^\d{1,3}\.\d{1,3}\.\d{1,3}$')
+    dismissedUpdate: str = Field(default='', pattern=r'^$|^\d{1,3}\.\d{1,3}\.\d{1,3}$')
     sections: dict[str, bool] = Field(default_factory=dict, max_length=30)
 
 

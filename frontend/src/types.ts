@@ -1,6 +1,8 @@
 export type ProjectStatus='planned'|'active'|'waiting'|'done';
-export type Project={id:number;name:string;description:string;is_archived:boolean;status?:ProjectStatus;priority?:string;start_date?:string;due_date?:string};
-export type Task={jira?:{issue_key:string;site:string;origin:string;status_error:string}|null;id:number;title:string;project_id:number;status:string;priority:string;assignee:string;due_date:string;estimated_hours:number;is_archived:boolean;recurrence:'none'|'daily'|'weekly'|'monthly';recurrence_end:string;completed_at?:string;position?:number|null;label_ids:number[];dependency_ids:number[]};
+/** Jira status kept from the last look: name, Jira category and the local column it means. */
+export type JiraStatusInfo={id:string;name:string;category:string;column?:string};
+export type Project={id:number;name:string;description:string;is_archived:boolean;status?:ProjectStatus;priority?:string;start_date?:string;due_date?:string;jira?:{epic_key:string;site:string;project_key:string;jira_status:JiraStatusInfo|null}|null};
+export type Task={jira?:{issue_key:string;site:string;origin:string;status_error:string;jira_status?:JiraStatusInfo|null}|null;id:number;title:string;project_id:number;status:string;priority:string;assignee:string;due_date:string;estimated_hours:number;is_archived:boolean;recurrence:'none'|'daily'|'weekly'|'monthly';recurrence_end:string;completed_at?:string;position?:number|null;label_ids:number[];dependency_ids:number[]};
 export type Entry={jira_state?:string;id:number;task_id:number;task_title:string;hours:number;note:string;created_at:string;work_date?:string;started_at?:string|null;finished_at?:string|null};
 export type Movement={id:number;task_title:string;old_status:string;new_status:string;created_at:string};
 export type ActiveTimer={task_id:number;started_at:string;elapsed_seconds:number;paused_at:string|null;session_started_at?:string;task_title?:string};

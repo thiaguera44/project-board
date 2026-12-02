@@ -4,11 +4,12 @@ import { formatDate, priorities, projectStatuses, projectStatusTone } from './bo
 import { formatDuration } from './duration';
 import type { Board, Project } from './types';
 import type { EditorState } from './WorkspaceEditorModal';
+import { JiraStatusChip } from './JiraStatusField';
 
-type Props={board:Board;query:string;setProject:Dispatch<SetStateAction<string>>;setPage:(value:string)=>void;setModal:Dispatch<SetStateAction<EditorState|null>>;mutate:(path:string,method:string,body?:unknown)=>Promise<boolean|void>};
+type Props={board:Board;query:string;setProject:Dispatch<SetStateAction<string>>;setPage:(value:string)=>void;setModal:Dispatch<SetStateAction<EditorState|null>>;mutate:(path:string,method:string,body?:unknown)=>Promise<boolean|void>;onJiraChanged?:()=>Promise<void>|void};
 const statusOf=(project:Project)=>project.status||'active';
 
-export default function ProjectsPage({board,query,setProject,setPage,setModal,mutate}:Props){
+export default function ProjectsPage({board,query,setProject,setPage,setModal,mutate,onJiraChanged}:Props){
  const [statusFilter,setStatusFilter]=useState(''),[selecting,setSelecting]=useState(false),[selected,setSelected]=useState<Set<number>>(new Set()),[deleting,setDeleting]=useState(false);
  const today=new Date().toLocaleDateString('en-CA');
  // Totals per project, computed once per board load.
@@ -49,7 +50,7 @@ export default function ProjectsPage({board,query,setProject,setPage,setModal,mu
   <button type="button" aria-pressed={!statusFilter} onClick={()=>setStatusFilter('')}>Todos ({matching.length})</button>
   {Object.entries(projectStatuses).map(([value,name])=><button type="button" key={value} aria-pressed={statusFilter===value} onClick={()=>setStatusFilter(current=>current===value?'':value)}>{name} ({matching.filter(p=>statusOf(p)===value).length})</button>)}
  </div>}<div className="project-grid">{visible.map(p=>{const total=totals.get(p.id)||{count:0,done:0,estimated:0,spent:0};const count=total.count;const late=Boolean(p.due_date)&&p.due_date!<today&&statusOf(p)!=='done';const percent=count?Math.round(total.done/count*100):0;return <section className={'panel project-card'+(selecting&&selected.has(p.id)?' is-selected':'')} key={p.id}>{selecting&&<label className="project-select"><input type="checkbox" checked={selected.has(p.id)} onChange={()=>toggle(p.id)} aria-label={'Selecionar '+p.name}/></label>}<FolderKanban size={24}/><h2>{p.name}</h2>
-  <div className="project-meta"><span className={'badge '+projectStatusTone[statusOf(p)]}>{projectStatuses[statusOf(p)]}</span><span className={'badge '+(p.priority||'medium')}>{priorities[p.priority||'medium']}</span>{(p.start_date||p.due_date)&&<small className={late?'late':undefined}><CalendarDays size={11}/> {p.start_date?formatDate(p.start_date):'…'} → {p.due_date?formatDate(p.due_date):'sem prazo'}{late?' · atrasado':''}</small>}</div>
+  <div className="project-meta"><span className={'badge '+projectStatusTone[statusOf(p)]}>{projectStatuses[statusOf(p)]}</span><span className={'badge '+(p.priority||'medium')}>{priorities[p.priority||'medium']}</span>{p.jira?.epic_key&&onJiraChanged&&<JiraStatusChip kind="project" id={p.id} column={statusOf(p)} issueKey={p.jira.epic_key} status={p.jira.jira_status} onChanged={onJiraChanged}/>}{(p.start_date||p.due_date)&&<small className={late?'late':undefined}><CalendarDays size={11}/> {p.start_date?formatDate(p.start_date):'…'} → {p.due_date?formatDate(p.due_date):'sem prazo'}{late?' · atrasado':''}</small>}</div>
   <p>{p.description||'Sem descrição'}</p>
   <small>{count} tarefas · {formatDuration(total.spent)} realizadas{total.estimated?` de ${formatDuration(total.estimated)} estimadas`:''}</small>
   {count>0&&<div className="project-progress"><span>{total.done} de {count} concluídas ({percent}%)</span><div role="progressbar" aria-label={'Progresso de '+p.name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><i style={{width:percent+'%'}}/></div></div>}

@@ -2,6 +2,57 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
+## [1.15.0] — 2026-12-02 · Status Jira no cartão
+
+### Alterado
+
+- **"Status Jira" no cartão da tarefa e no cartão do projeto (épico):** mostra o status atual no Jira e, ao clicar, oferece só os status que correspondem à coluna do cartão e que o workflow permite. A escolha vai para o Jira na hora. O mesmo campo aparece no formulário da tarefa e do projeto e é enviado ao salvar.
+- **A aba Status do Jira ficou enxuta:** saiu o mapeamento coluna a coluna por projeto. Ficaram o interruptor "Enviar ao Jira ao mover o cartão ou mudar o status do projeto" (ligado por padrão) e "Sincronizar status agora".
+- **Ao mover um cartão:** se o status no Jira já corresponde à coluna, nada é enviado; senão vai o status escolhido da última vez para aquela coluna ou, se houver só um compatível, esse. Com mais de uma opção, o cartão mostra "Escolher status Jira".
+- A escolha feita no cartão é lembrada por projeto Jira e por coluna. As escolhas salvas na tela de mapeamento continuam valendo.
+- Status do Jira com nome de espera ("Aguardando…", "Paralisado", "Bloqueado"…) caem em Em aguardo automaticamente.
+
+### Corrigido
+
+- Salvar outras preferências do Jira não apaga mais as escolhas de status.
+- Um status enviado daqui não volta como mudança do Jira na sincronização seguinte, mesmo quando o mesmo status serve a duas colunas.
+
+## [1.14.0] — 2026-12-02 · novidades de cada versão
+
+### Adicionado
+
+- **Aviso de nova versão com resumo:** quando sair uma versão nova, o app mostra ao abrir o que melhorou, com **Baixar e instalar** ou **Depois**. "Depois" não volta a perguntar por aquela versão; ela continua em Personalizar › Atualizações.
+- **"Novidades da versão"** na primeira vez que o app abre depois de atualizar, com o resumo de tudo o que mudou desde a versão que você usava.
+- Em Personalizar › Atualizações, a versão disponível mostra "O que há de novo".
+
+### Corrigido
+
+- As preferências da tela (filtros, densidade, página aberta) não eram salvas enquanto a página inicial "Hoje" estava aberta.
+
+## [1.13.0] — 2026-12-02 · status nos dois sentidos
+
+### Adicionado
+
+- **Status de projetos ↔ épicos:** o status do épico no Jira (ex.: "Paralisado", "Aguardando Requisitos", "Em Implantação") passa para o projeto local pelo mapeamento, e mudar o status do projeto aqui transiciona o épico no Jira (opção "Enviar ao Jira ao mudar o status do projeto").
+- **Mapeamento completo na aba Status:** cada status do Jira pode ir para uma coluna local (vários para a mesma, como Aguardando e Paralisado → Em aguardo), para tarefas e para projetos, e cada coluna local tem o status de destino no Jira. "Preencher sugestão" completa o que está vazio.
+- **Sincronização automática a cada 15 minutos** enquanto o app está aberto, além de ao abrir.
+- Tarefas **vinculadas à mão** agora também acompanham o status do Jira (só o status; título e demais campos continuam locais).
+- **Conflitos de status de projeto** aparecem em "No Jira → Aqui" com "Usar o do Jira" e "Manter o daqui" (que reenvia ao épico quando o envio está ligado).
+
+### Alterado
+
+- Quando o épico muda no Jira e o projeto também mudou aqui, deixa de valer o Jira automaticamente: vira um conflito para você decidir.
+- Um status enviado ao Jira passa a ser a referência da próxima sincronização, evitando conflitos falsos.
+- "Sincronizar status agora" também envia o status dos projetos ligados a épicos com mapeamento completo.
+
+## [1.12.1] — 2026-12-02 · importação do Jira sem marcação automática
+
+### Alterado
+
+- A prévia da importação do Jira agora começa **sem nada marcado**: você escolhe o que trazer. Enquanto nada estiver marcado, a barra avisa e "Importar seleção" fica desabilitado.
+- **"Marcar" respeita o filtro:** com uma busca, épico ou tipo aplicado, o botão vira "Marcar as filtradas (N)" e marca só as tarefas que aparecem na tela. Sem filtro, "Marcar todas (N)". A contagem avisa quando há tarefas marcadas fora do filtro atual.
+- **Lista de épicos:** "Buscar épico" filtra a lista enquanto você digita, e "Marcar os filtrados (N)" marca só os épicos que estão aparecendo.
+
 ## [1.12.0] — 2026-12-02 · exclusão de projetos em massa
 
 ### Adicionado

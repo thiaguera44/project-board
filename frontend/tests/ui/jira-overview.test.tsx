@@ -19,3 +19,18 @@ it('explica cada conflito e resolve pelo Jira ou mantendo o valor local',async()
  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/refresh','POST',{keys:['ION-7'],fields:['status'],overwrite_conflicts:true}));
  expect(onChanged).toHaveBeenCalled();
 });
+it('resolve conflito de status entre projeto e épico',async()=>{
+ vi.mocked(apiRequest).mockReset();
+ vi.mocked(apiRequest).mockImplementation(async(path)=>path==='/integrations/jira'?{configured:true,site:'https://ion.atlassian.net'}:path==='/integrations/jira/preferences'?{refresh_on_open:true,last_refresh_at:''}:{project_id:4,status:'waiting'});
+ const project={project_id:4,issue_key:'IION-2318',title:'Nordestão|ION Vendas|Sap',field:'project_status',local:'done',remote:'waiting'};
+ const result:JiraRefreshResult={checked:1,updated:0,skipped:[],projects_updated:0,refreshed_at:'2026-12-02T19:00:00+00:00',conflicts:[project,{...project,project_id:5,issue_key:'IION-2319'}]};
+ const onResult=vi.fn(),onChanged=vi.fn().mockResolvedValue(undefined),user=userEvent.setup();
+ render(<JiraOverview result={result} linkedTasks={0} pendingEntries={0} pendingHours={0} onResult={onResult} onChanged={onChanged} onReview={vi.fn()}/>);
+ expect((await screen.findAllByText('Status do projeto')).length).toBeGreaterThan(0);expect(screen.getAllByText('Em aguardo').length).toBe(2);expect(screen.getAllByText('Concluído').length).toBe(2);
+ expect(screen.getByRole('switch',{name:/Sincronizar automaticamente/})).toBeChecked();
+ await user.click(screen.getAllByRole('button',{name:'Usar o do Jira'})[0]);
+ await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/refresh/project','POST',{project_id:4,use:'jira'}));
+ await user.click(screen.getAllByRole('button',{name:'Manter o daqui'})[1]);
+ await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/refresh/project','POST',{project_id:5,use:'local'}));
+ expect(onChanged).toHaveBeenCalledTimes(2);
+});

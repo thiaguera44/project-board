@@ -2,7 +2,7 @@
 import json
 from datetime import datetime, timezone
 from fastapi import APIRouter
-from app.models import InterfacePreferences, JiraLink, JiraWorklog, TaskActivity
+from app.models import InterfacePreferences, JiraLink, JiraProjectLink, JiraWorklog, TaskActivity
 from app.schemas import InterfacePreferencesInput
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -72,12 +72,28 @@ def board():
         for item in s.scalars(select(TaskLabel).order_by(TaskLabel.id)): labels_by_task.setdefault(item.task_id,[]).append(item.label_id)
         dependencies_by_task:dict[int,list[int]] = {}
         for item in s.scalars(select(TaskDependency).order_by(TaskDependency.id)): dependencies_by_task.setdefault(item.task_id,[]).append(item.depends_on_id)
-        jira_links={link.task_id:dump(link) for link in s.scalars(select(JiraLink))}
+        def link_dump(link):
+            # The Jira status kept from the last look (name and the column it means), shown on the card.
+            try:jira_status=json.loads(link.snapshot or '{}').get('jira_status')
+            except ValueError:jira_status=None
+            return {**dump(link),'jira_status':jira_status}
+        jira_links={link.task_id:link_dump(link) for link in s.scalars(select(JiraLink))}
+        from app.jira_service import preferences
+        epic_links={link.project_id:link for link in s.scalars(select(JiraProjectLink).where(JiraProjectLink.epic_key!=''))}
+        epic_status={}
+        for site in {link.site for link in epic_links.values()}:epic_status[site]=preferences(site).get('epic_status',{})
+        def project_dump(row):
+            link=epic_links.get(row.id)
+            if not link:return {**dump(row),'jira':None}
+            known=epic_status.get(link.site,{}).get(link.epic_key)
+            known=known if isinstance(known,dict) and known.get('remote') else {}
+            status={'id':known['remote'],'name':known.get('name',''),'category':known.get('category',''),'column':known.get('column',known.get('local',''))} if known else None
+            return {**dump(row),'jira':{'epic_key':link.epic_key,'site':link.site,'project_key':link.project_key,'jira_status':status}}
         jira_records={row.entry_id:row.state for row in s.scalars(select(JiraWorklog))}
         def task_dump(row):
             return {**dump(row), 'jira':jira_links.get(row.id), 'label_ids': labels_by_task.get(row.id,[]), 'dependency_ids': dependencies_by_task.get(row.id,[])}
         result = {
-            'projects': [dump(row) for row in projects if not row.is_archived],
+            'projects': [project_dump(row) for row in projects if not row.is_archived],
             'tasks': [task_dump(row) for row in tasks if not row.is_archived and row.project_id in active_project_ids],
             'archived_projects': [dump(row) for row in projects if row.is_archived],
             'archived_tasks': [task_dump(row) for row in tasks if row.is_archived and row.project_id in active_project_ids],

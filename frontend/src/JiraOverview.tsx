@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, ArrowRight, Clock3, GitMerge, Link2, RefreshCw } from 'lucide-react';
 import { IssueKey, JiraSwitch, relativeTime, siteHost } from './JiraUi';
 import { apiRequest } from './api';
-import { formatDate, priorities, statuses } from './boardConfig';
+import { formatDate, priorities, projectStatuses, statuses } from './boardConfig';
 import { formatDuration } from './duration';
 
-export type JiraConflict={task_id:number;issue_key:string;title:string;field:string;local:string|number;remote:string|number};
+/** A field changed both here and in Jira since the last sync. Project conflicts (epic status) carry project_id instead of task_id. */
+export type JiraConflict={task_id?:number;project_id?:number;issue_key:string;title:string;field:string;local:string|number;remote:string|number};
 export type JiraRefreshResult={checked:number;updated:number;conflicts:JiraConflict[];skipped:string[];projects_updated:number;refreshed_at:string};
 
-const fieldNames:Record<string,string>={title:'Título',status:'Status',due_date:'Prazo',estimated_hours:'Estimativa',assignee:'Responsável',priority:'Prioridade'};
+const fieldNames:Record<string,string>={title:'Título',status:'Status',project_status:'Status do projeto',due_date:'Prazo',estimated_hours:'Estimativa',assignee:'Responsável',priority:'Prioridade'};
 /** A field value as the person reads it on the board. */
 export function fieldValue(field:string,value:string|number){
  if(field==='status')return statuses[String(value)]||String(value);
+ if(field==='project_status')return projectStatuses[String(value)]||String(value);
  if(field==='priority')return priorities[String(value)]||String(value);
  if(field==='due_date')return value?formatDate(String(value)):'Sem prazo';
  if(field==='estimated_hours')return formatDuration(Number(value));
@@ -28,15 +30,15 @@ export default function JiraOverview({result,linkedTasks,pendingEntries,pendingH
  async function run(body:Record<string,unknown>={}){setBusy(true);setError('');try{const next:JiraRefreshResult=await apiRequest('/integrations/jira/refresh','POST',body);onResult(next);setLastAt(next.refreshed_at);await onChanged()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  async function useJira(conflict:JiraConflict){
   setBusy(true);setError('');
-  try{await apiRequest('/integrations/jira/refresh','POST',{keys:[conflict.issue_key],fields:[conflict.field],overwrite_conflicts:true});if(result)onResult({...result,conflicts:result.conflicts.filter(item=>item!==conflict)});await onChanged()}
+  try{if(conflict.field==='project_status')await apiRequest('/integrations/jira/refresh/project','POST',{project_id:conflict.project_id,use:'jira'});else await apiRequest('/integrations/jira/refresh','POST',{keys:[conflict.issue_key],fields:[conflict.field],overwrite_conflicts:true});if(result)onResult({...result,conflicts:result.conflicts.filter(item=>item!==conflict)});await onChanged()}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
  async function keepLocal(conflict:JiraConflict){
   setBusy(true);setError('');
-  try{await apiRequest('/integrations/jira/refresh/keep','POST',{issue_key:conflict.issue_key,fields:[conflict.field]});if(result)onResult({...result,conflicts:result.conflicts.filter(item=>item!==conflict)})}
+  try{if(conflict.field==='project_status')await apiRequest('/integrations/jira/refresh/project','POST',{project_id:conflict.project_id,use:'local'});else await apiRequest('/integrations/jira/refresh/keep','POST',{issue_key:conflict.issue_key,fields:[conflict.field]});if(result)onResult({...result,conflicts:result.conflicts.filter(item=>item!==conflict)});if(conflict.field==='project_status')await onChanged()}
   catch(e){setError((e as Error).message)}finally{setBusy(false)}
  }
- async function toggleOnOpen(value:boolean){setOnOpen(value);try{const prefs=await apiRequest('/integrations/jira/preferences');await apiRequest('/integrations/jira/preferences','PUT',{...prefs,refresh_on_open:value},{quiet:true})}catch(e){setOnOpen(!value);setError((e as Error).message)}}
+ async function toggleOnOpen(value:boolean){setOnOpen(value);try{const {mappings:_learned,...prefs}=await apiRequest('/integrations/jira/preferences');await apiRequest('/integrations/jira/preferences','PUT',{...prefs,refresh_on_open:value},{quiet:true})}catch(e){setOnOpen(!value);setError((e as Error).message)}}
  if(configured===false)return null;
  const conflicts=result?.conflicts||[];
  const loading=configured===null;
@@ -48,7 +50,7 @@ export default function JiraOverview({result,linkedTasks,pendingEntries,pendingH
      <p className="subtle">{loading?'Verificando conexão…':<>{siteHost(site)} · <span title={shownAt?new Date(shownAt).toLocaleString('pt-BR'):undefined}>sincronizado {relativeTime(shownAt)}</span></>}</p></div>
    </div>
    <div className="jira-hero-actions">
-    <JiraSwitch checked={onOpen} disabled={!configured} onChange={value=>void toggleOnOpen(value)} label="Sincronizar ao abrir"/>
+    <JiraSwitch checked={onOpen} disabled={!configured} onChange={value=>void toggleOnOpen(value)} label="Sincronizar automaticamente" hint="Ao abrir o app e a cada 15 minutos: status, títulos e prazos vindos do Jira."/>
     <button type="button" className="primary" disabled={busy||!configured} onClick={()=>void run()}><RefreshCw size={15} className={busy?'jira-spin':undefined}/> {busy?'Sincronizando…':'Sincronizar agora'}</button>
    </div>
   </div>

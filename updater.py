@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-APP_VERSION = '1.12.0'
+APP_VERSION = '1.15.0'
 REPOSITORY = 'thiaguera44/project-board'
 # Installed copies update through the setup program; a loose executable updates by swapping the file.
 SETUP_ASSET_NAMES = ('joaorunit-setup.exe',)
@@ -38,7 +38,7 @@ def release_info(payload: dict, current_version: str = APP_VERSION, installed: b
         'asset_url': asset.get('browser_download_url', '') if asset else '',
         'asset_digest': asset.get('digest', '') if asset else '',
         'release_url': str(payload.get('html_url', '')),
-        'notes': str(payload.get('body', ''))[:2000],
+        'notes': str(payload.get('body', ''))[:6000],
     }
 
 

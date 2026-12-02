@@ -47,3 +47,12 @@ class PreferencesTests(unittest.TestCase):
         self.assertEqual(get_preferences().savedFilters,saved.savedFilters)
         with self.assertRaises(ValidationError):
             InterfacePreferencesInput(savedFilters=[{'id':'a','name':'Teste','specialFilter':'invalid'}])
+
+class ReleaseNotePreferencesTest(unittest.TestCase):
+    def test_today_page_and_release_note_markers_are_saved(self):
+        saved = InterfacePreferencesInput(page='Hoje', lastSeenVersion='1.13.0', dismissedUpdate='1.14.0')
+        self.assertEqual((saved.page, saved.lastSeenVersion, saved.dismissedUpdate), ('Hoje', '1.13.0', '1.14.0'))
+        for values in ({'lastSeenVersion': 'v1'}, {'dismissedUpdate': '1.2'}):
+            with self.assertRaises(ValueError):
+                InterfacePreferencesInput(**values)
+

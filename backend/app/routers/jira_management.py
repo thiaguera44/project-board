@@ -48,25 +48,41 @@ def statuses(key:str):return query(lambda remote:remote.project_statuses(key.upp
 @router.get('/preferences')
 def get_preferences():return preferences(jira.client().site)
 
+TaskStatus=Literal['todo','doing','waiting','done']
+ProjectStatus=Literal['planned','active','waiting','done']
+class EpicTargets(BaseModel):
+    planned:str='';active:str='';waiting:str='';done:str=''
 class Mapping(BaseModel):
+    """Per Jira project. Task columns: one destination each (sending) plus any number of Jira statuses
+    mapped to each column (receiving). The same for projects created from epics."""
     todo:str='';doing:str='';waiting:str='';done:str='';enabled:bool=False
+    incoming:dict[str,TaskStatus]=Field(default_factory=dict,max_length=300)
+    epic:EpicTargets=Field(default_factory=EpicTargets)
+    epic_incoming:dict[str,ProjectStatus]=Field(default_factory=dict,max_length=300)
+    epic_enabled:bool=False
 class PreferencesInput(BaseModel):
     auto_sync_hours:bool=False
     fallback_assignee:str=Field(default='',max_length=120)
-    mappings:dict[str,Mapping]=Field(default_factory=dict,max_length=500)
+    # Status choices are learned from the cards (see choose_task_status). The screen no longer sends them:
+    # when omitted, the saved ones are kept; when sent, they replace the choices of those Jira projects.
+    mappings:dict[str,Mapping]|None=Field(default=None,max_length=500)
     refresh_on_open:bool=True
+    status_on_move:bool=True
 
 @router.put('/preferences')
 def put_preferences(data:PreferencesInput):
     with jira.lock:
         remote=jira.client()
-        for key,mapping in data.mappings.items():
-            ids={str(row['id']) for row in query(lambda client:client.project_statuses(key))}
-            if any(value and value not in ids for name,value in mapping.model_dump().items() if name!='enabled'):
-                raise HTTPException(422,'Um dos status não pertence ao projeto Jira selecionado.')
-            if mapping.enabled and not all(mapping.model_dump()[name] for name in ('todo','doing','waiting','done')):
-                raise HTTPException(422,'Defina os quatro destinos antes de ativar a sincronização automática.')
-        return save_preferences(remote.site,{**preferences(remote.site),**data.model_dump()})
+        current=preferences(remote.site)
+        values=data.model_dump(exclude={'mappings'})
+        if data.mappings is not None:
+            for key,mapping in data.mappings.items():
+                ids={str(row['id']) for row in query(lambda client:client.project_statuses(key))}
+                used=[mapping.todo,mapping.doing,mapping.waiting,mapping.done,*mapping.epic.model_dump().values(),*mapping.incoming,*mapping.epic_incoming]
+                if any(value and value not in ids for value in used):
+                    raise HTTPException(422,'Um dos status não pertence ao projeto Jira selecionado.')
+            values['mappings']={**current.get('mappings',{}),**{key:mapping.model_dump() for key,mapping in data.mappings.items()}}
+        return save_preferences(remote.site,{**current,**values})
 
 def review(session,remote,issue,settings,loaded=None):
     values=issue_values(issue,settings)
@@ -75,6 +91,8 @@ def review(session,remote,issue,settings,loaded=None):
     imported=next((link for link in links if link.origin=='imported'),None)
     task=loaded['tasks'].get(imported.task_id) if loaded and imported else session.get(Task,imported.task_id) if imported else None
     previous=json.loads(imported.snapshot) if imported else {}
+    if imported and imported.last_status and 'status' in previous and str((fields.get('status') or {}).get('id',''))==imported.last_status:
+        values['status']=previous['status']  # still the Jira status sent from here
     changes=[];conflicts=[]
     for field,value in values.items():
         if task and getattr(task,field)!=value:
@@ -324,6 +342,35 @@ def send_hours(data:SendInput):
 @router.post('/tasks/{task_id}/status')
 def send_status(task_id:int):return {'sent':sync_status(task_id)}
 
+LocalColumn=Literal['todo','doing','waiting','done','planned','active']
+class JiraStatusChoice(BaseModel):
+    status_id:str=Field(min_length=1,max_length=40)
+    column:LocalColumn|None=None
+
+@router.get('/tasks/{task_id}/jira-statuses')
+def task_jira_statuses(task_id:int,column:TaskStatus|None=None):
+    """Jira statuses the linked issue can take for a column (default: the task's column)."""
+    from app.jira_service import task_status_options
+    return task_status_options(task_id,column)
+
+@router.put('/tasks/{task_id}/jira-status')
+def set_task_jira_status(task_id:int,data:JiraStatusChoice):
+    from app.jira_service import choose_task_status
+    if data.column and data.column not in ('todo','doing','waiting','done'):raise HTTPException(422,'Coluna inválida para tarefa.')
+    return choose_task_status(task_id,data.status_id,data.column)
+
+@router.get('/local-projects/{project_id}/jira-statuses')
+def project_jira_statuses(project_id:int,column:ProjectStatus|None=None):
+    """Statuses the epic of a project can take for a project status (default: the current one)."""
+    from app.jira_service import project_status_options
+    return project_status_options(project_id,column)
+
+@router.put('/local-projects/{project_id}/jira-status')
+def set_project_jira_status(project_id:int,data:JiraStatusChoice):
+    from app.jira_service import choose_project_status
+    if data.column and data.column not in ('planned','active','waiting','done'):raise HTTPException(422,'Status de projeto inválido.')
+    return choose_project_status(project_id,data.status_id,data.column)
+
 @router.post('/statuses/send')
 def send_statuses():
     site=jira.client().site;sent=0;errors=[]
@@ -335,6 +382,14 @@ def send_statuses():
         except HTTPException as exc:
             error=str(exc.detail);errors.append(f'Tarefa #{task_id}: {error}')
         progress(index+1,len(ids),'Sincronizando status Jira…',{'task_id':task_id,'state':'failed' if error else 'sent','error':error})
+    # Projects created from epics.
+    with Session(db.engine) as s:
+        project_ids=[link.project_id for link in s.scalars(select(JiraProjectLink).where(JiraProjectLink.site==site,JiraProjectLink.epic_key!=''))
+                     if (project:=s.get(Project,link.project_id)) and not project.is_archived]
+    from app.jira_service import sync_project_status
+    for project_id in project_ids:
+        try:sent+=bool(sync_project_status(project_id))
+        except HTTPException as exc:errors.append(f'Projeto #{project_id}: {exc.detail}')
     return {'sent':sent,'errors':errors}
 
 FieldName=Literal['title','status','due_date','estimated_hours','assignee','priority']
@@ -361,3 +416,12 @@ def keep_local_values(data:KeepInput):
 @router.get('/logs')
 def logs():
     with Session(db.engine) as s:return [dump(row) for row in s.scalars(select(JiraLog).order_by(JiraLog.id.desc()).limit(100))]
+
+class ProjectResolveInput(BaseModel):
+    project_id:int=Field(gt=0)
+    use:Literal['jira','local']
+
+@router.post('/refresh/project')
+def resolve_project_status(data:ProjectResolveInput):
+    from app.jira_refresh import resolve_project
+    return resolve_project(data.project_id,data.use)

@@ -93,16 +93,49 @@ Registros enviados
 ou incertos não podem ser editados localmente. Excluir horas locais não exclui
 o worklog remoto. O histórico da integração mantém as últimas cem operações.
 
-## Status
+## Status (nos dois sentidos)
 
-Em Mapeamento e sincronização de status, escolha um projeto e os quatro destinos.
-Salve o mapeamento antes de sincronizar. A opção automática ao mudar o status
-local começa desativada. Também é possível sincronizar manualmente uma tarefa
-ou todas as vinculadas. O app consulta as transições disponíveis de cada item:
-workflows podem impedir um destino ou exigir campos adicionais. Nesses casos,
-o erro é exibido e a ação deve ser concluída no Jira. A alteração local é mantida.
-Tarefas locais que compartilham um item precisam estar no mesmo status para
-sincronizar, evitando que uma sobrescreva o status enviado pela outra.
+Desde a 1.15 não há tela de mapeamento. O status do Jira fica em cada tarefa
+vinculada e em cada projeto ligado a um épico:
+
+- **"Status Jira" no cartão** (Kanban e cartão do projeto) mostra o status atual
+  no Jira. Ao clicar, aparecem só os status para os quais o item pode ir pelo
+  workflow e que correspondem à coluna do cartão. A escolha é enviada na hora.
+- **No formulário da tarefa ou do projeto**, o campo "Status Jira" acompanha o
+  status escolhido no formulário e é enviado ao salvar.
+- **Correspondência entre status e colunas:** pela categoria do Jira (a fazer,
+  em andamento, concluído). Entre os status "em andamento", os que têm nome de
+  espera ("Aguardando…", "Paralisado", "Bloqueado", "Pendente"…) vão para
+  Em aguardo e os demais para Fazendo / Em andamento. Se o workflow não tiver
+  nenhum status de espera, Em aguardo oferece os status em andamento.
+- **A escolha é lembrada** por projeto Jira e por coluna. Na próxima vez que um
+  cartão daquele projeto for para a mesma coluna, esse status é usado.
+
+Ao mover o cartão (ou mudar o status do projeto), com "Enviar ao Jira ao mover o
+cartão ou mudar o status do projeto" ligado (padrão, na aba **Status**):
+
+1. se o status atual no Jira já corresponde à nova coluna, nada é enviado;
+2. senão, vai o status lembrado para a coluna ou, se houver um só compatível, esse;
+3. com mais de uma opção e nada lembrado, o cartão mostra "Escolher status Jira".
+
+"Sincronizar status agora" aplica as mesmas regras a todas as tarefas e projetos
+vinculados. Escolhas feitas na tela de mapeamento das versões 1.13 e 1.14
+continuam valendo como escolhas lembradas.
+
+As mudanças do Jira chegam ao abrir o app e a cada 15 minutos ("Sincronizar
+automaticamente" no resumo do Jira). Para tarefas importadas, todos os campos
+seguem a revisão de conflitos; para tarefas vinculadas à mão, só o status. O app
+guarda o último ponto em comum de cada item: se só o Jira mudou, aplica aqui; se
+os dois lados mudaram, o item aparece em "No Jira → Aqui" para escolher "Usar o
+do Jira" ou "Manter o daqui" (para projetos, "Manter o daqui" reenvia o status
+ao épico quando o envio está ligado). Um status enviado ao Jira vira o novo
+ponto em comum, então não volta como conflito enquanto o item continuar nele.
+
+O app consulta as transições disponíveis de cada item: workflows podem impedir um
+destino ou exigir campos adicionais. Nesses casos, o erro é exibido e a ação deve
+ser concluída no Jira. A alteração local é mantida. Tarefas locais que
+compartilham um item precisam estar no mesmo status para sincronizar. A ordem dos
+cartões dentro de uma coluna continua só local.
 
 ## Backup e validação
 

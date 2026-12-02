@@ -7,7 +7,7 @@ router=APIRouter(prefix='/api/sync/jobs')
 
 class JobInput(BaseModel):
     provider:Literal['jira']
-    operation:Literal['import','preview','hours','status','check','refresh']
+    operation:Literal['import','preview','hours','status','project_status','check','refresh']
     data:dict=Field(default_factory=dict)
 
 @router.post('',status_code=202)
@@ -22,6 +22,7 @@ def create_job(data:JobInput):
             elif data.operation=='refresh':values=RefreshInput.model_validate(values).model_dump()
             elif data.operation=='hours' and not values.get('entry_id'):values=SendInput.model_validate(values).model_dump()
             elif data.operation in ('hours','check'):values={'entry_id':int(values['entry_id'])}
+            elif data.operation=='project_status':values={'project_id':int(values['project_id'])}
             else:values={'task_id':int(values['task_id'])} if values.get('task_id') else {}
     except (ValueError,KeyError,TypeError) as exc:raise HTTPException(422,'Dados inválidos para a operação de sincronização.') from exc
     return sync_jobs.start(data.provider,data.operation,values)

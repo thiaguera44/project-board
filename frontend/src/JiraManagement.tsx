@@ -1,27 +1,21 @@
 import JiraReconciliation from './JiraReconciliation';
 import { useEffect,useState,type ReactNode } from 'react';
-import { ArrowLeftRight, ArrowRight, Clock3, Download, History, RefreshCw, Send, UserRound } from 'lucide-react';
+import { ArrowLeftRight, Clock3, Download, History, RefreshCw, Send, UserRound } from 'lucide-react';
 import { JiraRow, JiraSwitch, JiraTabs, StateFilters, syncStates } from './JiraUi';
 import { apiRequest } from './api';
 import JiraImportPanel from './JiraImportPanel';
-import JiraProjectPicker from './JiraProjectPicker';
 import PagedList from './PagedList';
 import { formatDuration } from './duration';
-type Mapping={todo:string;doing:string;waiting:string;done:string;enabled:boolean};
-type Preferences={fallback_assignee:string;account_name?:string;auto_sync_hours:boolean;mappings:Record<string,Mapping>};
+type Preferences={fallback_assignee:string;account_name?:string;auto_sync_hours:boolean;status_on_move?:boolean;refresh_on_open?:boolean};
 type Hour={id:number;task_title:string;issue_key:string;hours:number;created_at:string;note:string;state:string;error:string;sendable:boolean};
 type Log={id:number;operation:string;status:string;message:string;created_at:string};
-const locals={todo:'A fazer',doing:'Em andamento',waiting:'Em aguardo',done:'Concluído'};
-const blank:Mapping={todo:'',doing:'',waiting:'',done:'',enabled:false};
 export default function JiraManagement({onChanged,account}:{onChanged:()=>Promise<void>;account?:ReactNode}){
- const [preferences,setPreferences]=useState<Preferences>({fallback_assignee:'',auto_sync_hours:false,mappings:{}}),[hours,setHours]=useState<Hour[]>([]),[logs,setLogs]=useState<Log[]>([]),[project,setProject]=useState(''),[statuses,setStatuses]=useState<{id:string;name:string}[]>([]),[filter,setFilter]=useState('pending'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('import');
- async function load(){const [prefs,rows,history]=await Promise.all([apiRequest('/integrations/jira/preferences'),apiRequest('/integrations/jira/hours'),apiRequest('/integrations/jira/logs')]);setPreferences({fallback_assignee:'',auto_sync_hours:false,mappings:{},...prefs});setHours(rows);setLogs(history)}
+ const [preferences,setPreferences]=useState<Preferences>({fallback_assignee:'',auto_sync_hours:false,status_on_move:true}),[hours,setHours]=useState<Hour[]>([]),[logs,setLogs]=useState<Log[]>([]),[filter,setFilter]=useState('pending'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[tab,setTab]=useState('import');
+ async function load(){const [prefs,rows,history]=await Promise.all([apiRequest('/integrations/jira/preferences'),apiRequest('/integrations/jira/hours'),apiRequest('/integrations/jira/logs')]);setPreferences({fallback_assignee:'',auto_sync_hours:false,status_on_move:true,...prefs});setHours(rows);setLogs(history)}
  useEffect(()=>{void load().catch(e=>setError((e as Error).message))},[]);
- useEffect(()=>{let active=true;setStatuses([]);if(project)void apiRequest(`/integrations/jira/projects/${project}/statuses`).then(rows=>{if(active)setStatuses(rows)}).catch(e=>{if(active)setError((e as Error).message)});return()=>{active=false}},[project]);
  async function action(path:string,body?:unknown){setBusy(true);setError('');setMessage('');try{const result=await apiRequest('/integrations/jira'+path,'POST',body);setMessage(`${typeof result.sent==='number'?result.sent:result.sent?1:0} envio(s) concluído(s).${result.errors?.length?' '+result.errors.join(' '):''}`);await load();await onChanged()}catch(e){setError((e as Error).message);await load().catch(()=>{})}finally{setBusy(false)}}
- async function save(){setBusy(true);setError('');try{await apiRequest('/integrations/jira/preferences','PUT',preferences);setMessage('Preferências de sincronização salvas.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
- const mapping=preferences.mappings[project]||blank;
- function changeMapping(values:Partial<Mapping>){setPreferences({...preferences,mappings:{...preferences.mappings,[project]:{...mapping,...values}}})}
+ // Status choices are learned on the cards and kept by the server: only these preferences are sent.
+ async function save(){setBusy(true);setError('');const {fallback_assignee,auto_sync_hours,status_on_move,refresh_on_open}=preferences;try{await apiRequest('/integrations/jira/preferences','PUT',{fallback_assignee,auto_sync_hours,status_on_move:status_on_move!==false,refresh_on_open:refresh_on_open!==false});setMessage('Preferências de sincronização salvas.')}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const counts=Object.fromEntries(Object.keys(syncStates).map(key=>[key,hours.filter(h=>h.state===key).length]));
  const attention=(counts.failed||0)+(counts.uncertain||0);
  const date=(value:string)=>value.slice(0,10).split('-').reverse().join('/');
@@ -46,13 +40,10 @@ export default function JiraManagement({onChanged,account}:{onChanged:()=>Promis
     {h.error&&<p className="jira-row-error">{h.error}</p>}{h.state==='uncertain'&&<><p className="jira-row-note">Confira o registro no Jira. A repetição está bloqueada para evitar duplicação.</p><JiraReconciliation entryId={h.id} onChanged={async()=>{await load();await onChanged()}}/></>}</JiraRow>}/>
   </>)}
   {panel('status',<>
-   <div className="jira-panel-head"><div><h3>Status locais e do Jira</h3><p className="subtle">Escolha para qual status do Jira cada coluna do quadro leva. A transição precisa ser permitida pelo workflow da tarefa.</p></div>
-    <div className="jira-toolbar"><button type="button" disabled={busy} onClick={()=>{if(confirm('Sincronizar os status das tarefas locais vinculadas, usando os mapeamentos salvos?'))void action('/statuses/send')}}><ArrowLeftRight size={15}/> Sincronizar status agora</button></div></div>
-   <JiraProjectPicker value={project} onChange={setProject} disabled={busy}/>
-   {project?<><div className="jira-map">{Object.entries(locals).map(([local,label])=><label key={local} className={`jira-map-row status-${local}`}><span className="jira-map-local"><i aria-hidden/>{label}</span><ArrowRight size={14} aria-hidden/><select aria-label={`Status do Jira para ${label}`} disabled={busy||!statuses.length} value={mapping[local as keyof typeof locals]} onChange={e=>changeMapping({[local]:e.target.value})}><option value="">{statuses.length?'Selecione o destino':'Carregando status…'}</option>{statuses.map(s=><option value={String(s.id)} key={s.id}>{s.name}</option>)}</select></label>)}</div>
-    <div className="jira-setting-row"><JiraSwitch checked={mapping.enabled} disabled={busy} onChange={value=>changeMapping({enabled:value})} label="Sincronizar ao mudar o status no quadro" hint="Vale para as tarefas deste projeto Jira."/><button type="button" className="primary" disabled={busy||!statuses.length} onClick={()=>void save()}>Salvar mapeamento</button></div></>
-   :<p className="jira-empty-hint">Escolha um projeto Jira acima para configurar o mapeamento.</p>}
-   <p className="subtle">Tarefas locais vinculadas ao mesmo item precisam ter o mesmo status. Transições com campos obrigatórios devem ser concluídas no Jira.</p>
+   <div className="jira-panel-head"><div><h3>Status do Jira</h3><p className="subtle">O status do Jira fica em cada tarefa e em cada projeto ligado a um épico: use “Status Jira” no cartão. As opções seguem a coluna do cartão e o workflow do Jira, e a sua escolha passa a ser usada da próxima vez que algo for para aquela coluna.</p></div>
+    <div className="jira-toolbar"><button type="button" disabled={busy} onClick={()=>{if(confirm('Conferir as tarefas e os projetos vinculados e enviar ao Jira o status que estiver diferente da coluna?'))void action('/statuses/send')}}><ArrowLeftRight size={15}/> Sincronizar status agora</button></div></div>
+   <div className="jira-setting-row"><JiraSwitch checked={preferences.status_on_move!==false} disabled={busy} onChange={value=>setPreferences({...preferences,status_on_move:value})} label="Enviar ao Jira ao mover o cartão ou mudar o status do projeto" hint="Se houver só um status do Jira para a coluna, ou um já escolhido antes, ele é enviado na hora. Com mais de uma opção, o cartão mostra “Escolher status Jira”."/><button type="button" disabled={busy} onClick={()=>void save()}>Salvar preferência</button></div>
+   <p className="subtle">As mudanças feitas no Jira chegam ao abrir o app e a cada 15 minutos. Tarefas locais vinculadas ao mesmo item precisam ter o mesmo status. Transições com campos obrigatórios devem ser concluídas no Jira.</p>
   </>)}
   {panel('account',<>
    <div className="jira-panel-head"><div><h3>Conta e responsável</h3><p className="subtle">{preferences.account_name?`Conta Atlassian: ${preferences.account_name}. `:''}Os registros de horas usam a conta conectada.</p></div></div>

@@ -214,4 +214,3 @@ class JiraManagementTests(unittest.TestCase):
             self.assertEqual(s.get(JiraLink,task_id).origin,'imported')
             self.assertEqual(json.loads(s.get(JiraLink,task_id).snapshot)['title'],'Importada')
         with self.assertRaises(HTTPException):management.put_preferences(management.PreferencesInput(mappings={'ION':management.Mapping(todo='999')}))
-        with self.assertRaises(HTTPException):management.put_preferences(management.PreferencesInput(mappings={'ION':management.Mapping(todo='1',enabled=True)}))

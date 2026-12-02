@@ -106,3 +106,31 @@ td.over-estimate{color:var(--danger);font-weight:600}
 .project-select { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 32px; height: 32px; margin: 0; cursor: pointer; }
 .project-select input { width: 18px; height: 18px; margin: 0; cursor: pointer; accent-color: var(--primary); }
 .app .project-card.is-selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+
+/* Two-way status mapping (1.13) */
+.jira-status-mapping { display: grid; gap: 18px; margin-top: 14px; }
+.jira-status-section { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.jira-status-section h4 { margin: 0; font-size: 14px; }
+.jira-status-section > p { margin: 0; }
+.jira-status-table { display: grid; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.jira-status-head, .jira-status-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 240px); gap: 12px; align-items: center; padding: 7px 12px; }
+.jira-status-head { background: var(--surface-subtle); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.jira-status-line + .jira-status-line { border-top: 1px solid var(--border); }
+.jira-status-line > span:first-child { font-size: 13px; font-weight: 600; }
+.jira-status-line select { min-height: 32px; }
+.jira-status-send { margin: 4px 0 0; font-size: 12px; font-weight: 650; color: var(--muted); }
+@media (max-width: 650px) { .jira-status-head, .jira-status-line { grid-template-columns: 1fr; } }
+
+/* Release notes (1.14) */
+.release-dialog { width: min(620px, 94vw); }
+.release-dialog h2 { display: flex; align-items: center; gap: 8px; }
+.release-scroll { max-height: min(52vh, 460px); overflow: auto; padding: 4px 14px 4px 2px; }
+.release-notes { display: grid; gap: 4px; font-size: 13px; line-height: 1.5; }
+.release-notes .release-version { margin: 10px 0 2px; font-size: 14px; }
+.release-notes .release-version:first-child { margin-top: 0; }
+.release-notes h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.release-notes ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.update-section { flex-wrap: wrap; }
+.update-notes { flex-basis: 100%; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-subtle); }
+.update-notes summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.update-notes .release-notes { margin-top: 8px; }

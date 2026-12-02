@@ -72,9 +72,15 @@ class JiraRefreshTests(unittest.TestCase):
         with Session(db.engine) as s: s.get(Project, project_id).status = 'waiting'; s.commit()
         refresh_linked()
         with Session(db.engine) as s: self.assertEqual(s.get(Project, project_id).status, 'waiting')
+        # The epic moves in Jira while the project was changed here: both changed, so it is a conflict to decide.
         self.remote.issue.return_value = self.issue('ION-1', 'Épico', '2', 'indeterminate')
-        refresh_linked()
+        conflicts = refresh_linked()['conflicts']
+        self.assertEqual([(c['field'], c['project_id'], c['local'], c['remote']) for c in conflicts], [('project_status', project_id, 'waiting', 'active')])
+        with Session(db.engine) as s: self.assertEqual(s.get(Project, project_id).status, 'waiting')
+        from app.jira_refresh import resolve_project
+        resolve_project(project_id, 'jira')
         with Session(db.engine) as s: self.assertEqual(s.get(Project, project_id).status, 'active')
+        self.assertEqual(refresh_linked()['conflicts'], [])
 
     def test_refresh_runs_in_the_queue(self):
         self.import_one()

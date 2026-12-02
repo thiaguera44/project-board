@@ -29,11 +29,17 @@ def save_project(data, project_id=None):
     with Session(db.engine) as s:
         row = s.get(Project,project_id) if project_id else Project()
         if row is None: raise HTTPException(404,'Projeto não encontrado')
+        status_changed=bool(project_id and row.status!=data.status)
         values=data.model_dump()
         for key in ('start_date','due_date'): values[key]=values[key].isoformat() if values[key] else ''
         for k,v in values.items(): setattr(row,k,v)
         s.add(row); s.commit(); s.refresh(row)
-        return dump(row)
+        result=dump(row)
+    if status_changed:
+        # A project created from an epic sends its new status to Jira when that is turned on.
+        from app.jira_service import auto_project_status
+        auto_project_status(project_id)
+    return result
 
 @router.post('/api/projects',status_code=201)
 def create_project(data: ProjectInput): return save_project(data)

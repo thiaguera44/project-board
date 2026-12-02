@@ -18,3 +18,8 @@ it('mostra sempre o nome fixo e mantém o perfil editável',async()=>{
  expect((await screen.findAllByText('João RunIt')).length).toBeGreaterThan(0);
  expect(screen.getByRole('button',{name:'Editar meu perfil'})).toBeInTheDocument();
 });
+it('mostra o resumo da nova versão em Personalizar',async()=>{
+ render(<InterfacePreferencesProvider><SettingsModal open settings={{board_name:'',theme:'azul',appearance:'light',notifications_enabled:true}} busy={false} error="" update={{status:'ok',current_version:'1.13.0',latest_version:'1.14.0',available:true,download_ready:true,notes:'### Adicionado\n- **Novidades** ao atualizar.'}} onClose={vi.fn()} onSubmit={vi.fn()} onBackup={vi.fn()} onRestore={vi.fn()} onCheckUpdate={vi.fn()} onInstallUpdate={vi.fn()}/></InterfacePreferencesProvider>);
+ expect(await screen.findByText('O que há de novo na versão 1.14.0')).toBeInTheDocument();
+ expect(screen.getByText('Novidades',{selector:'strong'})).toBeInTheDocument();
+});

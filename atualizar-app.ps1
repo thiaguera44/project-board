@@ -46,7 +46,7 @@ if (Test-Path (Join-Path $dataDir 'project_board.db')) {
 }
 
 # 3b. Arquivos que deixaram de existir nesta versão: são movidos (não apagados) para _arquivos-removidos.
-$obsolete = @('frontend\src\CalendarPage.tsx','frontend\src\CalendarDayDialog.tsx','frontend\src\calendar-dialog.css','frontend\src\DashboardWidget.tsx','frontend\src\LabelsPage.tsx','frontend\src\RunrunBadge.tsx','frontend\src\RunrunTaskLink.tsx','frontend\src\SpatialAmbience.tsx')
+$obsolete = @('frontend\src\CalendarPage.tsx','frontend\src\CalendarDayDialog.tsx','frontend\src\calendar-dialog.css','frontend\src\DashboardWidget.tsx','frontend\src\LabelsPage.tsx','frontend\src\RunrunBadge.tsx','frontend\src\RunrunTaskLink.tsx','frontend\src\SpatialAmbience.tsx','frontend\src\JiraStatusMapping.tsx')
 $found = $obsolete | Where-Object { Test-Path (Join-Path $root $_) }
 if ($found) {
     $moved = Join-Path $root ("_arquivos-removidos\" + (Get-Date -Format 'yyyyMMdd-HHmmss'))

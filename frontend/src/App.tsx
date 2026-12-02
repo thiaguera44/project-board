@@ -17,8 +17,12 @@ import TodayPage from './TodayPage';
 import JiraOverview, { type JiraRefreshResult } from './JiraOverview';
 import JiraTaskSearch from './JiraTaskSearch';
 import AppHeader from './AppHeader';
+import ReleaseNotesDialog from './ReleaseNotesDialog';
+import { changelogBetween, compareVersions } from './releaseNotes';
+import changelog from '../../CHANGELOG.md?raw';
 import CommandPalette, { type Command } from './CommandPalette';
 import { apiRequest } from './api';
+import { chooseJiraStatus } from './JiraStatusField';
 import { ProfileModal, SettingsModal, type UpdateInfo } from './WorkspaceModals';
 import { filterReportEntries, reportComparisons, reportCsv, reportDailyHours, reportOverdueTasks } from './report';
 import { getDeadlineAlerts } from './deadlines';
@@ -64,22 +68,38 @@ export default function App(){
  const [linkTask,setLinkTask]=useState<Task|null>(null);
  const [newTaskDate,setNewTaskDate]=useState('');
  const [updateInfo,setUpdateInfo]=useState<UpdateInfo>({status:'idle'});
+ const [lastSeenVersion,setLastSeenVersion]=useInterfacePreference('lastSeenVersion'),[dismissedUpdate,setDismissedUpdate]=useInterfacePreference('dismissedUpdate');
+ const [releaseDialog,setReleaseDialog]=useState<{mode:'available'|'installed';version:string;markdown:string}|null>(null);
+ // First start after an update: show what changed since the last version the person saw (once).
+ useEffect(()=>{
+  if(!lastSeenVersion){setLastSeenVersion(__APP_VERSION__);return}
+  if(compareVersions(__APP_VERSION__,lastSeenVersion)>0)setReleaseDialog({mode:'installed',version:__APP_VERSION__,markdown:changelogBetween(changelog,lastSeenVersion,__APP_VERSION__)});
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[]);
+ function closeReleaseDialog(){
+  if(releaseDialog?.mode==='installed')setLastSeenVersion(__APP_VERSION__);
+  else if(releaseDialog)setDismissedUpdate(releaseDialog.version);
+  setReleaseDialog(null);
+ }
  async function loadAll(){try{const [nextBoard,profile,nextSettings]=await Promise.all([apiRequest('/board'),apiRequest('/profile'),apiRequest('/settings')]);setBoard(nextBoard);setProfileName(profile.display_name);setSettings(nextSettings);document.title=APP_NAME;if(!profile.display_name)setProfileOpen(true);setError('')}catch{setError('Não foi possível conectar à API. Inicie o backend e tente novamente.')}finally{setLoading(false)}}
  // After a change only the board can differ: profile and settings have their own save flows.
  const refresh=useCallback(async()=>{try{setBoard(await apiRequest('/board'));setError('')}catch{setError('Não foi possível conectar à API. Inicie o backend e tente novamente.')}},[]);
  useEffect(()=>{void loadAll()},[]);
  useEffect(()=>{void checkForUpdate(false)},[]);
- // Bring Jira changes into imported tasks once per start, in the background (can be turned off on the Jira page).
+ // Bring Jira changes (status of tasks and epic projects included) on start and every 15 minutes while open.
+ // Turned off on the Jira page ("Sincronizar automaticamente"); the preference is read again on every run.
  useEffect(()=>{
   if(loading)return;
-  let active=true;
-  void (async()=>{try{
-   const status=await apiRequest('/integrations/jira');if(!status?.configured)return;
-   const prefs=await apiRequest('/integrations/jira/preferences');if(prefs?.refresh_on_open===false)return;
+  let active=true,running=false;
+  const sync=async()=>{if(running)return;running=true;try{
+   const status=await apiRequest('/integrations/jira',undefined,undefined,{quiet:true});if(!status?.configured)return;
+   const prefs=await apiRequest('/integrations/jira/preferences',undefined,undefined,{quiet:true});if(prefs?.refresh_on_open===false)return;
    const result:JiraRefreshResult=await apiRequest('/integrations/jira/refresh','POST',{},{quiet:true});
    if(!active)return;setJiraRefresh(result);if(result.updated||result.projects_updated)await refresh();
-  }catch{/* Offline or not configured: the Jira page offers a manual sync. */}})();
-  return()=>{active=false};
+  }catch{/* Offline or not configured: the Jira page offers a manual sync. */}finally{running=false}};
+  void sync();
+  const timer=window.setInterval(()=>void sync(),15*60*1000);
+  return()=>{active=false;window.clearInterval(timer)};
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[loading]);
  useEffect(()=>{
@@ -158,7 +178,9 @@ export default function App(){
   const previous=board;
   setBoard(current=>({...current,tasks:current.tasks.map(item=>item.id===t.id?{...item,status:s}:item)}));
   setError('');
-  try{await apiRequest('/tasks/'+t.id,'PUT',{...t,status:s,due_date:t.due_date||null,recurrence_end:t.recurrence_end||null});await refresh()}
+  try{await apiRequest('/tasks/'+t.id,'PUT',{...t,status:s,due_date:t.due_date||null,recurrence_end:t.recurrence_end||null});await refresh();
+   // The Jira status follows in the background; show it on the card when it lands.
+   if(t.jira)window.setTimeout(()=>void refresh().catch(()=>{}),2500)}
   catch(e){setBoard(previous);setError((e as Error).message)}
  }
  // board.tasks arrives sorted by the saved position; this rank keeps that order inside each column.
@@ -227,7 +249,11 @@ export default function App(){
  async function checkForUpdate(manual=true){
   const native=nativeApi();if(!native?.check_update){if(manual)setUpdateInfo({status:'error',message:'A verificação está disponível no aplicativo para Windows.'});return}
   setUpdateInfo(previous=>({status:'checking',current_version:previous.current_version}));
-  try{setUpdateInfo(await native.check_update())}catch{setUpdateInfo({status:'error',message:'Não foi possível consultar novas versões agora.'})}
+  try{
+   const result:UpdateInfo=await native.check_update();setUpdateInfo(result);
+   // On start, a new installable version opens its summary once (until the person chooses "Depois" for that version).
+   if(!manual&&result.available&&result.download_ready&&result.latest_version&&result.latest_version!==dismissedUpdate)setReleaseDialog(current=>current||{mode:'available',version:result.latest_version!,markdown:result.notes||''});
+  }catch{setUpdateInfo({status:'error',message:'Não foi possível consultar novas versões agora.'})}
  }
  async function installUpdate(){
   const native=nativeApi();if(!native?.install_update||!updateInfo.asset_url||!updateInfo.latest_version)return;
@@ -304,7 +330,15 @@ export default function App(){
  }
  async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
-  const d=Object.fromEntries(new FormData(e.currentTarget));
+  const {jira_status_id,...d}=Object.fromEntries(new FormData(e.currentTarget));
+  // A Jira status picked in the form goes first, for the column being saved; the save then finds Jira already there.
+  const jiraTarget=modal?.kind==='project'&&modal.project?.jira?['project',modal.project.id] as const:modal?.kind==='task'&&modal.task?.jira?['task',modal.task.id] as const:null;
+  if(jiraTarget&&jira_status_id){
+   setBusy(true);setError('');
+   try{await chooseJiraStatus(jiraTarget[0],jiraTarget[1],String(jira_status_id),String(d.status))}
+   catch(err){setError((err as Error).message);setBusy(false);return}
+   setBusy(false);
+  }
   if(modal?.kind==='project'){
    await mutate('/projects'+(modal.project?'/'+modal.project.id:''),modal.project?'PUT':'POST',{...d,start_date:d.start_date||null,due_date:d.due_date||null});
    return;
@@ -345,10 +379,10 @@ export default function App(){
  </div>}
  {page==='Quadro Kanban'&&<section className="panel kanban-panel">
   <div className="section-heading"><div className="title-with-icon"><Columns3 size={18}/><h3>Quadro Kanban</h3><span className="subtle">{tasks.length} tarefas</span></div><div className="kanban-header-actions">{selectProject}</div></div>
-  <div className="kanban">{Object.entries(statuses).map(([k,v])=>{const column=tasks.filter(t=>t.status===k);if(!alphabeticalTasks)column.sort((a,b)=>cardRanks.get(a.id)!-cardRanks.get(b.id)!);return <div className={'column '+k+(k==='doing'&&wipExceeded?' over-limit':'')} key={k} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const t=board.tasks.find(t=>t.id===Number(e.dataTransfer.getData('text/plain')));if(!t||busy)return;if(t.status!==k){move(t,k);return}const target=(e.target as HTMLElement).closest<HTMLElement>("[data-kanban-task]");const targetId=Number(target?.dataset.kanbanTask);if(column.some(task=>task.id===targetId))reorderCard(t.id,targetId)}}><div className="column-heading"><span className="status-dot"/>{v}<span className={'count'+(k==='doing'&&wipExceeded?' over-limit':'')} title={k==='doing'&&wipLimit?`Limite de ${wipLimit} tarefas em andamento`:undefined}>{tasks.filter(t=>t.status===k).length}{k==='doing'&&wipLimit?`/${wipLimit}`:''}</span><button className="icon-button" aria-label={'Adicionar tarefa em '+v} onClick={()=>newTask(k)}><Plus size={14}/></button></div><ProgressiveTasks items={column} step={5} resetKey={JSON.stringify(currentFilter)+profileName} label={v}>{visible=><div className="cards">{visible.map(t=><KanbanTaskCard key={t.id} onLinkJira={jiraProjects.has(t.project_id)?()=>setLinkTask(t):undefined} spentHours={taskHours(t.id)} task={t} onUp={column.indexOf(t)>0?()=>reorderCard(t.id,column[column.indexOf(t)-1].id):undefined} onDown={column.indexOf(t)<column.length-1?()=>reorderCard(t.id,column[column.indexOf(t)+1].id):undefined} projectName={projectName(t.project_id)} labels={board.labels} checklist={checklistForTask(t.id)} commentCount={commentsForTask(t.id).length} pending={pendingDependencies(t)} timer={timerForTask(t.id)} busy={busy} onEdit={()=>setModal({kind:'task',task:t})} onHours={()=>setModal({kind:'hours',task:t})} onStart={()=>startTimer(t)} onPause={()=>pauseTimer(t.id)} onResume={()=>resumeTimer(t.id)} onStop={()=>stopTimer(t.id)}/>)}{!tasks.some(t=>t.status===k)&&<div className="column-empty">Arraste uma tarefa para cá</div>}</div>}</ProgressiveTasks><button className="add-task" onClick={()=>newTask(k)}><Plus size={14}/> Adicionar tarefa</button></div>})}</div>
+  <div className="kanban">{Object.entries(statuses).map(([k,v])=>{const column=tasks.filter(t=>t.status===k);if(!alphabeticalTasks)column.sort((a,b)=>cardRanks.get(a.id)!-cardRanks.get(b.id)!);return <div className={'column '+k+(k==='doing'&&wipExceeded?' over-limit':'')} key={k} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const t=board.tasks.find(t=>t.id===Number(e.dataTransfer.getData('text/plain')));if(!t||busy)return;if(t.status!==k){move(t,k);return}const target=(e.target as HTMLElement).closest<HTMLElement>("[data-kanban-task]");const targetId=Number(target?.dataset.kanbanTask);if(column.some(task=>task.id===targetId))reorderCard(t.id,targetId)}}><div className="column-heading"><span className="status-dot"/>{v}<span className={'count'+(k==='doing'&&wipExceeded?' over-limit':'')} title={k==='doing'&&wipLimit?`Limite de ${wipLimit} tarefas em andamento`:undefined}>{tasks.filter(t=>t.status===k).length}{k==='doing'&&wipLimit?`/${wipLimit}`:''}</span><button className="icon-button" aria-label={'Adicionar tarefa em '+v} onClick={()=>newTask(k)}><Plus size={14}/></button></div><ProgressiveTasks items={column} step={5} resetKey={JSON.stringify(currentFilter)+profileName} label={v}>{visible=><div className="cards">{visible.map(t=><KanbanTaskCard key={t.id} onLinkJira={jiraProjects.has(t.project_id)?()=>setLinkTask(t):undefined} spentHours={taskHours(t.id)} task={t} onUp={column.indexOf(t)>0?()=>reorderCard(t.id,column[column.indexOf(t)-1].id):undefined} onDown={column.indexOf(t)<column.length-1?()=>reorderCard(t.id,column[column.indexOf(t)+1].id):undefined} projectName={projectName(t.project_id)} labels={board.labels} checklist={checklistForTask(t.id)} commentCount={commentsForTask(t.id).length} pending={pendingDependencies(t)} timer={timerForTask(t.id)} busy={busy} onJiraChanged={refresh} onEdit={()=>setModal({kind:'task',task:t})} onHours={()=>setModal({kind:'hours',task:t})} onStart={()=>startTimer(t)} onPause={()=>pauseTimer(t.id)} onResume={()=>resumeTimer(t.id)} onStop={()=>stopTimer(t.id)}/>)}{!tasks.some(t=>t.status===k)&&<div className="column-empty">Arraste uma tarefa para cá</div>}</div>}</ProgressiveTasks><button className="add-task" onClick={()=>newTask(k)}><Plus size={14}/> Adicionar tarefa</button></div>})}</div>
  </section>}
  {page==='Tarefas'&&<section className="panel tasks-panel"><div className="section-heading"><div><h3>Todas as tarefas</h3><p className="subtle">Acompanhe o que precisa da sua atenção.</p></div>{selectProject}</div>{taskTable}</section>}
- {page==='Projetos'&&<ProjectsPage board={board} query={query} setProject={setProject} setPage={setPage} setModal={setModal} mutate={mutate}/>}
+ {page==='Projetos'&&<ProjectsPage board={board} query={query} setProject={setProject} setPage={setPage} setModal={setModal} mutate={mutate} onJiraChanged={refresh}/>}
  {jiraImportOpen&&<ModalFrame labelledBy="jira-import-title" onClose={()=>setJiraImportOpen(false)}>
   <section className="modal task-modal">
    <div className="section-heading"><h2 id="jira-import-title">Importar do Jira</h2><button type="button" className="icon-button" aria-label="Fechar importação" onClick={()=>setJiraImportOpen(false)}><X size={20}/></button></div>
@@ -367,6 +401,7 @@ export default function App(){
  {paletteOpen&&<CommandPalette commands={paletteCommands()} onClose={()=>setPaletteOpen(false)}/>}
  {shortcutsOpen&&<ModalFrame labelledBy="shortcuts-title" onClose={()=>setShortcutsOpen(false)}><section className="modal"><div className="section-heading"><h2 id="shortcuts-title">Atalhos de teclado</h2><button className="icon-button" aria-label="Fechar" data-close-modal onClick={()=>setShortcutsOpen(false)}><X size={20}/></button></div><dl className="shortcut-list">{shortcutList.map(([key,text])=><Fragment key={key}><dt><kbd>{key}</kbd></dt><dd>{text}</dd></Fragment>)}</dl><p className="subtle">Os atalhos não funcionam enquanto você digita em um campo ou com uma janela aberta.</p></section></ModalFrame>}
  {notificationsOpen&&<ModalFrame labelledBy="notifications-title" onClose={()=>setNotificationsOpen(false)}><section className="modal deadline-modal" ><div className="section-heading"><div><h2 id="notifications-title">Avisos de prazo</h2><p className="subtle">Tarefas vencidas ou com prazo nos próximos três dias.</p></div><button className="icon-button" aria-label="Fechar" onClick={()=>setNotificationsOpen(false)}><X size={20}/></button></div>{deadlineAlerts.length?deadlineAlerts.map(alert=><button className={'deadline-row '+alert.kind} key={alert.task.id} onClick={()=>{setNotificationsOpen(false);setModal({kind:'task',task:alert.task})}}><span className="deadline-status"><AlertTriangle size={15}/></span><span><strong>{alert.task.title}</strong><small>{projectName(alert.task.project_id)} · {fmt(alert.task.due_date)}</small></span><b>{deadlineLabel(alert.days)}</b><ChevronRight size={15}/></button>):<div className="empty"><CircleCheck size={28}/><h3>Nenhum prazo próximo</h3><p>As tarefas concluídas e sem prazo não geram avisos.</p></div>}</section></ModalFrame>} <ProfileModal open={profileOpen} name={profileName} busy={profileBusy} error={profileError} onClose={()=>setProfileOpen(false)} onSubmit={saveProfile}/>
+ {releaseDialog&&<ReleaseNotesDialog mode={releaseDialog.mode} version={releaseDialog.version} markdown={releaseDialog.markdown} busy={updateInfo.status==='installing'} canInstall={Boolean(updateInfo.download_ready)} onInstall={()=>void installUpdate()} onClose={closeReleaseDialog}/>}
  <SettingsModal open={settingsOpen} settings={settings} busy={settingsBusy} error={settingsError} update={updateInfo} onClose={()=>setSettingsOpen(false)} onSubmit={saveSettings} onBackup={()=>void exportBackup()} onRestore={()=>void importBackup()} onCheckUpdate={()=>void checkForUpdate()} onInstallUpdate={()=>void installUpdate()}/>
  </div>
 }

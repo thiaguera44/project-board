@@ -6,10 +6,11 @@ import { formatDate, initials, priorities, recurrences } from './boardConfig';
 import TimerElapsed from './TimerElapsed';
 import type { ActiveTimer, BoardLabel, ChecklistItem, Task } from './types';
 import JiraBadge from './JiraBadge';
+import { JiraStatusChip } from './JiraStatusField';
 
-type Props={onLinkJira?:()=>void;spentHours?:number;task:Task;projectName:string;labels:BoardLabel[];checklist:ChecklistItem[];commentCount:number;pending:Task[];timer?:ActiveTimer;timerSeconds?:number;busy:boolean;dragging?:boolean;onDragState?:(active:boolean)=>void;onUp?:()=>void;onDown?:()=>void;onEdit:()=>void;onHours:()=>void;onStart:()=>void;onPause:()=>void;onResume:()=>void;onStop:()=>void};
+type Props={onLinkJira?:()=>void;onJiraChanged?:()=>Promise<void>|void;spentHours?:number;task:Task;projectName:string;labels:BoardLabel[];checklist:ChecklistItem[];commentCount:number;pending:Task[];timer?:ActiveTimer;timerSeconds?:number;busy:boolean;dragging?:boolean;onDragState?:(active:boolean)=>void;onUp?:()=>void;onDown?:()=>void;onEdit:()=>void;onHours:()=>void;onStart:()=>void;onPause:()=>void;onResume:()=>void;onStop:()=>void};
 
-export default function KanbanTaskCard({onLinkJira,spentHours=0,task,projectName,labels,checklist,commentCount,pending,timer,busy,dragging,onDragState,onUp,onDown,onEdit,onHours,onStart,onPause,onResume,onStop}:Props){
+export default function KanbanTaskCard({onLinkJira,onJiraChanged,spentHours=0,task,projectName,labels,checklist,commentCount,pending,timer,busy,dragging,onDragState,onUp,onDown,onEdit,onHours,onStart,onPause,onResume,onStop}:Props){
  const [fields]=useInterfacePreference('cardFields'),[mode]=useInterfacePreference('cardMode');
  const [grabbed,setGrabbed]=useState(false);
  // Labels, checklist and comments now live in Jira; the card keeps time, deadline and owner.
@@ -30,6 +31,7 @@ export default function KanbanTaskCard({onLinkJira,spentHours=0,task,projectName
   {show('comments')&&mode==='detailed'&&commentCount>0&&<span className="comment-count"><MessageSquare size={11}/>{commentCount}</span>}
   {show('estimate')&&<TimeProgress estimated={task.estimated_hours} spent={spentHours}/>}
   <div className="card-bottom">{show('due')&&<span><CalendarDays size={12}/>{formatDate(task.due_date)}</span>}{show('assignee')&&<span className="mini-avatar" title={task.assignee}>{initials(task.assignee)}</span>}</div>
+  {task.jira&&onJiraChanged&&<div className="card-jira-status"><JiraStatusChip kind="task" id={task.id} column={task.status} issueKey={task.jira.issue_key} status={task.jira.jira_status} disabled={busy} onChanged={onJiraChanged}/></div>}
   {onLinkJira&&!task.jira&&<button type="button" className="text-button card-link-jira" disabled={busy} onClick={onLinkJira}>+ Vincular ao Jira</button>}<div className="card-time"><button disabled={busy} onClick={onHours}><Clock3 size={13}/> Registrar horas</button>{timer?<><button disabled={busy} onClick={timer.paused_at?onResume:onPause}>{timer.paused_at?<PlayCircle size={13}/>:<Pause size={13}/>} {timer.paused_at?'Retomar':'Pausar'}</button><button disabled={busy} onClick={onStop}><Square size={13}/> Parar <TimerElapsed timer={timer}/></button></>:<button disabled={busy} onClick={onStart} title="Iniciar cronômetro"><Play size={13}/> Iniciar</button>}</div>
  </article>;
 }

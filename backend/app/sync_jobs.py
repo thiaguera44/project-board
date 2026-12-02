@@ -62,6 +62,9 @@ def dispatch(provider,operation,data):
                 from app.jira_service import sync_status
                 return {'sent':bool(sync_status(data['task_id'],True))}
             return jm.send_status(data['task_id']) if data.get('task_id') else jm.send_statuses()
+        if operation=='project_status':
+            from app.jira_service import sync_project_status
+            return {'sent':bool(sync_project_status(data['project_id'],data.get('automatic',False)))}
         if operation=='check':return jr.check_entry(data['entry_id'])
         if operation=='refresh':
             from app.jira_refresh import refresh_linked
