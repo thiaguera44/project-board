@@ -124,7 +124,8 @@ export default function App(){
   try{const saved=await apiRequest('/settings','PUT',{theme,appearance,notifications_enabled,wip_limit,timer_reminder_hours});setSettings(saved);document.title=APP_NAME;setSettingsOpen(false)}
   catch(e){setSettingsError((e as Error).message)}finally{setSettingsBusy(false)}
  }
- async function mutate(path:string,method:string,body?:unknown){setBusy(true);try{await apiRequest(path,method,body);await refresh();setModal(null)}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+ /** Runs a change and reloads the board. Resolves false (after showing the error) when the change was refused. */
+ async function mutate(path:string,method:string,body?:unknown){setBusy(true);try{await apiRequest(path,method,body);await refresh();setModal(null);return true}catch(e){setError((e as Error).message);return false}finally{setBusy(false)}}
  const today=new Date().toLocaleDateString('en-CA');
  const tasks=board.tasks.filter(t=>matchesTaskFilter(t,board,currentFilter,profileName,today));
  if(alphabeticalTasks)tasks.sort((a,b)=>taskTitleOrder.compare(a.title,b.title));

@@ -78,6 +78,12 @@ class SettingsInput(BaseModel):
 class TimerInput(BaseModel): task_id: int
 class TaskDeadlineInput(BaseModel):
     due_date: date | None = None
+class ProjectBulkDeleteInput(BaseModel):
+    ids: list[int] = Field(min_length=1, max_length=500)
+    @field_validator('ids')
+    @classmethod
+    def unique_ids(cls, value):
+        return list(dict.fromkeys(value))
 class ProjectInput(BaseModel):
     name: str = Field(min_length=1, max_length=120, pattern=r'.*\S.*')
     description: str = Field(default='', max_length=2000)

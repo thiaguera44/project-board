@@ -2,6 +2,14 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
+## [1.12.0] — 2026-12-02 · exclusão de projetos em massa
+
+### Adicionado
+
+- **Selecionar projetos** na tela Projetos: marque vários (ou "Selecionar todos" os que estão na tela) e use **Excluir selecionados** para mover os projetos e as tarefas deles para a lixeira de uma vez. A confirmação mostra quantos projetos e tarefas serão movidos.
+- A exclusão em massa é tudo ou nada: se algum projeto tiver cronômetro ligado, nada é excluído e a mensagem diz qual é. Cada projeto pode ser restaurado depois pela Lixeira, como na exclusão individual.
+- Só entram os projetos visíveis: um projeto escondido pela busca ou pelo filtro de status nunca é excluído junto.
+
 ## [1.11.0] — 2026-12-02 · nova tela do Jira
 
 ### Alterado

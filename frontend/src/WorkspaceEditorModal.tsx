@@ -15,7 +15,7 @@ type Props={
  setModal:Dispatch<SetStateAction<EditorState|null>>;
  submit:(event:FormEvent<HTMLFormElement>)=>Promise<void>;
  refresh:()=>Promise<void>;
- mutate:(path:string,method:string,body?:unknown)=>Promise<void>;
+ mutate:(path:string,method:string,body?:unknown)=>Promise<boolean|void>;
  checklistForTask:(id:number)=>ChecklistItem[];
  attachmentsForTask:(id:number)=>TaskAttachment[];
  commentsForTask:(id:number)=>TaskComment[];

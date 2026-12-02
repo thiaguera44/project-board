@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.models import ActiveTimer, Attachment, ChecklistItem, JiraProjectLink, Project, Task, TaskComment, TaskDependency, TaskLabel
-from app.schemas import ProjectInput
+from app.schemas import ProjectBulkDeleteInput, ProjectInput
 
 from app.trash_service import preserve_project, preserve_task
 from app import database as db
@@ -58,15 +58,33 @@ def delete_project_tasks(project_id:int):
         removed=remove_project_tasks(s,project_id);s.commit()
         return {'ok':True,'tasks_removed':removed}
 
+def trash_project_with_tasks(session,row):
+    """Move a project and its tasks to the trash and drop its Jira import links. Caller commits."""
+    removed=remove_project_tasks(session,row.id);preserve_project(session,row)
+    for link in session.scalars(select(JiraProjectLink).where(JiraProjectLink.project_id==row.id)):session.delete(link)
+    session.delete(row)
+    return removed
+
 @router.delete('/api/projects/{project_id}/with-tasks')
 def delete_project_with_tasks(project_id:int):
     with Session(db.engine) as s:
         row=s.get(Project,project_id)
         if not row:raise HTTPException(404,'Projeto não encontrado')
-        removed=remove_project_tasks(s,project_id);preserve_project(s,row)
-        for link in s.scalars(select(JiraProjectLink).where(JiraProjectLink.project_id==project_id)):s.delete(link)
-        s.delete(row);s.commit()
+        removed=trash_project_with_tasks(s,row);s.commit()
         return {'ok':True,'tasks_removed':removed,'project_removed':True}
+
+@router.post('/api/projects/bulk-delete')
+def delete_projects_with_tasks(data:ProjectBulkDeleteInput):
+    """Several projects (and their tasks) go to the trash in one transaction: all of them or none."""
+    with Session(db.engine) as s:
+        rows=list(s.scalars(select(Project).where(Project.id.in_(data.ids))))
+        missing=set(data.ids)-{row.id for row in rows}
+        if missing:raise HTTPException(404,'Alguns projetos não foram encontrados. Atualize a página e tente de novo.')
+        running=s.scalars(select(Project.name).join(Task,Task.project_id==Project.id).join(ActiveTimer,ActiveTimer.task_id==Task.id).where(Project.id.in_(data.ids)).distinct()).all()
+        if running:raise HTTPException(409,'Pare ou descarte os cronômetros antes de excluir: '+', '.join(sorted(running))+'.')
+        removed=sum(trash_project_with_tasks(s,row) for row in rows)
+        s.commit()
+        return {'ok':True,'projects_removed':len(rows),'tasks_removed':removed}
 @router.post('/api/projects/{project_id}/archive')
 def archive_project(project_id:int):
     with Session(db.engine) as s:
