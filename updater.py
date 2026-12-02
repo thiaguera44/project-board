@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-APP_VERSION = '1.9.0'
+APP_VERSION = '1.11.0'
 REPOSITORY = 'thiaguera44/project-board'
 # Installed copies update through the setup program; a loose executable updates by swapping the file.
 SETUP_ASSET_NAMES = ('joaorunit-setup.exe',)

@@ -18,7 +18,7 @@ describe('Busca e segurança dos envios na interface',()=>{
   });
   const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);
   await screen.findByRole('option',{name:'ION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'ION');
-  await user.click(screen.getByRole('checkbox',{name:/Criar um projeto local para cada épico/}));await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  await user.click(screen.getByRole('radio',{name:/Tarefas filtradas/}));expect(screen.getByRole('checkbox',{name:/Criar um projeto local para cada épico/})).toBeChecked();await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
   expect(await screen.findByText('Este épico será usado como projeto local.')).toBeInTheDocument();await user.click(screen.getByRole('button',{name:'Importar seleção'}));
   await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/projects/ION/import','POST',expect.objectContaining({group_by_epic:true,keys:['ION-100']})));
  });
@@ -31,7 +31,7 @@ describe('Busca e segurança dos envios na interface',()=>{
    throw new Error(path);
   });
   const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);
-  await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');await user.click(screen.getByRole('radio',{name:/Tarefas filtradas/}));await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
   await user.click(await screen.findByRole('button',{name:'Liberar somente este'}));
   expect(await screen.findByText(/já pode ser importado novamente/)).toBeInTheDocument();expect(screen.getByRole('checkbox',{name:/IION-5553/})).toBeEnabled();
  });
@@ -43,14 +43,45 @@ describe('Busca e segurança dos envios na interface',()=>{
    if(path.includes('/preview'))return ['IION-5553','IION-5554'].map((key,index)=>({key,values:{title:`Grifos ${index+1}`},local:null,kind:'new',changes:[],conflicts:[],unavailable:!released,remote_status:'Pronto',linked_count:released?0:1}));
    throw new Error(path);
   });
-  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');await user.click(screen.getByRole('radio',{name:/Tarefas filtradas/}));await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
   await user.click(await screen.findByRole('button',{name:'Selecionar bloqueados'}));await user.click(screen.getByRole('button',{name:'Liberar selecionados (2)'}));
   expect(await screen.findByText(/2 item\(ns\) liberado/)).toBeInTheDocument();expect(apiRequest).toHaveBeenCalledWith('/integrations/jira/projects/IION/unavailable-links/release','POST',{keys:['IION-5553','IION-5554']});
  });
- it('faz prévia focada no épico sem carregar o projeto inteiro',async()=>{
-  vi.mocked(apiRequest).mockImplementation(async path=>path.includes('/projects?')||path.endsWith('/projects')?[{key:'IION',name:'Implantação'}]:[{key:'IION-5553',values:{title:'Grifos'},local:null,kind:'new',changes:[],conflicts:[],unavailable:false,remote_status:'Pronto',linked_count:0,issue_type:'Epic',is_epic:true}]);
-  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');await user.type(screen.getByRole('textbox',{name:/Épico específico/}),'IION-5553');await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
-  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith(expect.stringContaining('epic_key=IION-5553')));expect(screen.getByRole('checkbox',{name:/Criar um projeto local para cada épico/})).toBeChecked();
+ it('lista os épicos do responsável e prepara a prévia só dos marcados',async()=>{
+  vi.mocked(apiRequest).mockImplementation(async path=>{
+   if(path.includes('/projects?')||path.endsWith('/projects'))return [{key:'IION',name:'Implantação',lead:{displayName:'Carla Lima'}}];
+   if(path.includes('/epics?'))return [{key:'IION-5553',summary:'Grifos',status:'Em andamento',done:false,assignee:'Thiago',imported:false},{key:'IION-5600',summary:'Spani',status:'A fazer',done:false,assignee:'Thiago',imported:true}];
+   if(path.includes('/preview'))return [{key:'IION-5553',values:{title:'Grifos'},local:null,kind:'new',changes:[],conflicts:[],unavailable:false,remote_status:'Pronto',linked_count:0,issue_type:'Epic',is_epic:true}];
+   throw new Error(path);
+  });
+  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);
+  await screen.findByRole('option',{name:'IION · Implantação — Carla Lima'});
+  await user.type(screen.getByRole('textbox',{name:'Responsável do projeto'}),'carla');expect(screen.getByRole('option',{name:'IION · Implantação — Carla Lima'})).toBeInTheDocument();
+  await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');
+  expect(screen.getByRole('button',{name:'Preparar prévia'})).toBeDisabled();
+  await user.click(screen.getByRole('button',{name:'Listar épicos'}));
+  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith(expect.stringMatching(/\/projects\/IION\/epics\?.*assignee=me/)));
+  expect(await screen.findByText(/Em andamento · Thiago/)).toBeInTheDocument();expect(screen.getByText(/já importado/)).toBeInTheDocument();
+  await user.click(screen.getByRole('checkbox',{name:/IION-5553 · Grifos/}));await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith(expect.stringMatching(/preview\?.*limit=0.*epic_keys=IION-5553/)));
+  expect(vi.mocked(apiRequest).mock.calls.some(([path])=>String(path).includes('/preview')&&String(path).includes('assignee'))).toBe(false);
+  expect(screen.getByRole('checkbox',{name:/Criar um projeto local para cada épico/})).toBeChecked();
+ });
+ it('filtra tarefas por responsável buscado, tipo e período no próprio Jira',async()=>{
+  vi.mocked(apiRequest).mockImplementation(async path=>{
+   if(path.includes('/projects?')||path.endsWith('/projects'))return [{key:'IION',name:'Implantação'}];
+   if(path.includes('/issue-types'))return [{id:'10000',name:'Epic',hierarchy_level:1,subtask:false},{id:'10001',name:'Tarefa',hierarchy_level:0,subtask:false}];
+   if(path.includes('/users?'))return [{account_id:'acc-ana',name:'Ana Souza'}];
+   if(path.includes('/preview'))return [];
+   throw new Error(path);
+  });
+  const user=userEvent.setup();render(<JiraImportPanel onChanged={vi.fn().mockResolvedValue(undefined)}/>);await screen.findByRole('option',{name:'IION · Implantação'});await user.selectOptions(screen.getByRole('combobox',{name:'Projeto Jira'}),'IION');
+  await user.click(screen.getByRole('radio',{name:/Tarefas filtradas/}));
+  await user.type(screen.getByRole('searchbox',{name:'Buscar pessoa'}),'ana');await user.click(await screen.findByRole('button',{name:'Ana Souza'}));
+  expect(screen.getByRole('combobox',{name:'Responsável'})).toHaveValue('acc-ana');
+  await user.selectOptions(await screen.findByRole('combobox',{name:'Tipo no Jira'}),'10001');expect(screen.queryByRole('option',{name:'Epic'})).not.toBeInTheDocument();
+  await user.selectOptions(screen.getByRole('combobox',{name:'Atualizadas'}),'30');await user.click(screen.getByRole('button',{name:'Preparar prévia'}));
+  await waitFor(()=>expect(apiRequest).toHaveBeenCalledWith(expect.stringMatching(/preview\?.*limit=301.*assignee=acc-ana.*types=10001.*updated_days=30/)));
  });
  it('busca uma tarefa Jira por texto e só vincula após escolher o destino',async()=>{
   vi.mocked(apiRequest).mockImplementation(async path=>path.endsWith('/projects')||path.includes('/projects?')?[{key:'ION',name:'Implantação'}]:[{key:'ION-123',fields:{summary:'Oferta SKU',status:{name:'A fazer'},issuetype:{name:'Tarefa'},parent:{key:'ION-100',fields:{summary:'Cliente | ION Vendas'}}}}]);

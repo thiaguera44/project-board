@@ -71,8 +71,8 @@ class CoreFlowsTest(unittest.TestCase):
         self.assertEqual(main.get_profile(), {'display_name': 'Ana Silva'})
 
         saved = main.update_settings(main.SettingsInput(board_name='  Quadro pessoal  ', theme='verde', appearance='dark'))
-        self.assertEqual(saved['board_name'], 'Quadro pessoal')
-        self.assertEqual(main.get_settings(), {'board_name': 'Quadro pessoal', 'theme': 'verde', 'appearance': 'dark', 'notifications_enabled': True, 'wip_limit': 0, 'timer_reminder_hours': 3})
+        self.assertEqual(saved['board_name'], 'João RunIt')  # the app name is fixed
+        self.assertEqual(main.get_settings(), {'board_name': 'João RunIt', 'theme': 'verde', 'appearance': 'dark', 'notifications_enabled': True, 'wip_limit': 0, 'timer_reminder_hours': 3})
 
     def test_invalid_inputs_and_missing_relationships_are_rejected(self):
         with self.assertRaises(ValidationError):

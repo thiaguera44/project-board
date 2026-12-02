@@ -67,3 +67,31 @@ td.over-estimate{color:var(--danger);font-weight:600}
 .end-of-day-steps small{font-size:11px}
 .end-of-day-steps .primary{justify-self:start;margin-top:6px;font-size:11.5px}
 @media(max-width:1150px){.jira-overview-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.jira-conflict{grid-template-columns:1fr}.end-of-day-steps{grid-template-columns:1fr}}
+
+/* Jira import filters (1.10): responsible person, epic list, task filters */
+.jira-filters { display: grid; gap: 14px; margin: 16px 0; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); min-width: 0; }
+.jira-filters legend { padding: 0 6px; font-weight: 650; font-size: 13px; }
+.jira-assignee-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; align-items: end; }
+.jira-assignee-picker > small { grid-column: 1 / -1; color: var(--muted); }
+.jira-people { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
+.jira-people button { min-height: 30px !important; padding: 4px 10px !important; border-radius: 999px; font-size: 12px; }
+.jira-people button[aria-pressed="true"] { border-color: var(--primary); color: var(--primary); }
+.jira-mode { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.jira-mode label { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.jira-mode label:has(input:checked) { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--surface)); }
+.jira-mode input { width: auto; margin-top: 3px; flex-shrink: 0; }
+.jira-mode span, .jira-epic-list span { display: grid; gap: 2px; min-width: 0; }
+.jira-mode small, .jira-epic-list small, .jira-epic-finder > small { color: var(--muted); font-size: 12px; }
+.jira-epic-finder, .jira-task-filters { display: grid; gap: 10px; }
+.jira-epic-search { display: flex; gap: 8px; align-items: end; }
+.jira-epic-search label { flex: 1; }
+.jira-epic-list { list-style: none; margin: 0; padding: 4px; max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: 10px; }
+.jira-epic-list li label { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 8px; cursor: pointer; }
+.jira-epic-list li label:hover { background: var(--surface-subtle); }
+.jira-epic-list li label:has(input:checked) { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.jira-epic-list input, .jira-inline-check input { width: auto; flex-shrink: 0; margin-top: 3px; }
+.jira-epic-list strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.jira-inline-check { display: flex; align-items: center; gap: 8px; }
+.jira-task-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.jira-task-filters .jira-inline-check { grid-column: 1 / -1; }
+@media (max-width: 650px) { .jira-assignee-picker, .jira-mode, .jira-task-filters { grid-template-columns: 1fr; } .jira-epic-search { flex-direction: column; align-items: stretch; } }

@@ -1,0 +1,252 @@
+/* Integração Jira (1.10): resumo, abas de configuração, listas de envios e importação.
+   Usa só os tokens do app, então funciona nos visuais Tech e Clássico, claro e escuro. */
+
+.app {
+  --jira-info: var(--theme-accent, #2563eb);
+  --jira-success: var(--status-done, var(--success, #15803d));
+  --jira-warning: var(--status-waiting, #b45309);
+  --jira-danger: var(--danger, #b42318);
+  --jira-live: var(--live-text, var(--success, #15803d));
+  --jira-mono: var(--mono, "Cascadia Mono", Consolas, ui-monospace, monospace);
+}
+.app .tone-info    { --tone: var(--jira-info); }
+.app .tone-success { --tone: var(--jira-success); }
+.app .tone-warning { --tone: var(--jira-warning); }
+.app .tone-danger  { --tone: var(--jira-danger); }
+.app .tone-neutral { --tone: var(--muted); }
+
+.app .jira-mono { font-family: var(--jira-mono); font-variant-numeric: tabular-nums; }
+@keyframes jira-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: no-preference) { .app .jira-spin { animation: jira-spin .9s linear infinite; } }
+
+/* ---------- Peças comuns ---------- */
+.app .jira-logo {
+  display: inline-grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 11px;
+  font: 800 18px/1 var(--jira-mono); color: #fff;
+  background: linear-gradient(135deg, #2684ff, #0052cc);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .12) inset, 0 8px 20px -10px #0052cc;
+}
+.app .jira-live { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; padding: 2px 9px; border-radius: 999px; vertical-align: middle;
+  font: 600 10.5px/1.6 var(--jira-mono); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--jira-live); border: 1px solid color-mix(in srgb, var(--jira-live) 40%, transparent); background: color-mix(in srgb, var(--jira-live) 10%, transparent); }
+.app .jira-live i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+.app .jira-live.is-off { color: var(--muted); border-color: var(--border); background: transparent; }
+.app .jira-live.is-off i { box-shadow: none; }
+
+.app .jira-key {
+  display: inline-flex; align-items: center; flex: none; padding: 1px 7px; border-radius: 6px;
+  font: 600 11px/1.6 var(--jira-mono); letter-spacing: .02em; white-space: nowrap;
+  color: var(--jira-info); border: 1px solid color-mix(in srgb, var(--jira-info) 35%, var(--border)); background: color-mix(in srgb, var(--jira-info) 9%, transparent);
+}
+.app .jira-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; white-space: nowrap;
+  font-size: 11px; font-weight: 600; color: var(--tone);
+  border: 1px solid color-mix(in srgb, var(--tone) 40%, transparent); background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+.app .jira-feedback { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; font-size: 13px;
+  border: 1px solid color-mix(in srgb, var(--jira-info) 30%, var(--border)); background: color-mix(in srgb, var(--jira-info) 7%, var(--surface)); }
+.app .jira-live-region:empty { display: none; }
+.app .jira-panel-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; margin-bottom: 16px; }
+.app .jira-panel-head > div:first-child { min-width: min(100%, 320px); flex: 1 1 380px; }
+.app .jira-panel-head h3 { margin: 0 0 4px; font-size: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.app .jira-panel-head p { margin: 0; max-width: 72ch; line-height: 1.5; }
+.app .jira-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.app .jira-toolbar button, .app .jira-row-actions button, .app .jira-account-actions button, .app .jira-step-actions button, .app .jira-import-bar button { display: inline-flex; align-items: center; gap: 6px; }
+.app .jira-empty-hint { margin: 12px 0; padding: 18px; border: 1px dashed var(--border-strong, var(--border)); border-radius: 12px; color: var(--muted); text-align: center; }
+
+/* Interruptor (checkbox nativo com aparência de chave) */
+.app .jira-switch { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
+.app .jira-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.app .jira-switch i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px; background: var(--border-strong, var(--border)); transition: background-color 180ms ease; }
+.app .jira-switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / .3); transition: transform 180ms cubic-bezier(.2, .8, .2, 1); }
+.app .jira-switch input:checked + i { background: var(--jira-info); }
+.app .jira-switch input:checked + i::after { transform: translateX(14px); }
+.app .jira-switch input:focus-visible + i { outline: 2px solid var(--focus, var(--jira-info)); outline-offset: 2px; }
+.app .jira-switch input:disabled + i { opacity: .5; }
+.app .jira-switch span { display: grid; gap: 2px; font-size: 13px; }
+.app .jira-switch small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.app .jira-setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle, transparent); }
+
+/* ---------- Resumo (topo da página) ---------- */
+.app .jira-hero { margin-bottom: 16px; }
+.app .jira-hero-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.app .jira-hero-id { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.app .jira-hero-id h2 { margin: 0 0 3px; font-size: 18px; letter-spacing: -.01em; }
+.app .jira-hero-id p { margin: 0; overflow-wrap: anywhere; }
+.app .jira-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.app .jira-hero-actions .primary { display: inline-flex; align-items: center; gap: 7px; }
+.app .jira-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+.app .jira-kpi { position: relative; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle, transparent); --tone: var(--muted); }
+.app .jira-kpi.tone-info { border-color: color-mix(in srgb, var(--jira-info) 40%, var(--border)); }
+.app .jira-kpi.tone-danger { border-color: color-mix(in srgb, var(--jira-danger) 45%, var(--border)); background: color-mix(in srgb, var(--jira-danger) 6%, var(--surface)); }
+.app .jira-kpi-icon { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 9px; color: var(--tone); border: 1px solid var(--border); background: var(--surface); }
+.app .jira-kpi.tone-info .jira-kpi-icon, .app .jira-kpi.tone-danger .jira-kpi-icon { border-color: color-mix(in srgb, var(--tone) 40%, var(--border)); background: color-mix(in srgb, var(--tone) 10%, var(--surface)); }
+.app .jira-kpi > div { display: grid; gap: 2px; min-width: 0; flex: 1 1 0; }
+.app .jira-kpi strong { font: 600 22px/1.15 var(--jira-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.app .jira-kpi.tone-danger strong { color: var(--jira-danger); }
+.app .jira-kpi small { color: var(--muted); font-size: 12px; }
+.app[data-mode][class] button.jira-kpi-action { flex-basis: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; font-size: 12.5px; font-weight: 600; color: var(--jira-info) !important; border-color: color-mix(in srgb, var(--jira-info) 40%, var(--border)) !important; }
+.app[data-mode][class] button.jira-kpi-action:hover { background: color-mix(in srgb, var(--jira-info) 10%, var(--surface)) !important; }
+
+.app .jira-conflicts { margin-top: 18px; }
+.app .jira-conflict { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) auto !important; padding: 12px 14px !important; border-radius: 12px !important; border-color: color-mix(in srgb, var(--jira-danger) 30%, var(--border)) !important; }
+.app .jira-conflict > div:first-child { gap: 4px !important; }
+.app .jira-conflict-values { grid-template-columns: 1fr auto 1fr !important; align-items: center; }
+.app .jira-conflict-values > svg { color: var(--muted); }
+.app .jira-conflict-values small { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em; }
+.app .jira-notes { margin-top: 14px; }
+
+/* ---------- Conexão (sem Jira configurado) ---------- */
+.app .jira-onboarding { display: grid; gap: 20px; max-width: 860px; }
+.app .jira-onboarding-intro { display: flex; align-items: center; gap: 14px; }
+.app .jira-onboarding-intro h2 { margin: 0 0 4px; font-size: 20px; }
+.app .jira-onboarding-intro p { margin: 0; }
+.app .jira-steps { list-style: none; counter-reset: jira-step; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; }
+.app .jira-steps li { counter-increment: jira-step; display: grid; align-content: start; gap: 4px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle, transparent); font-size: 13px; }
+.app .jira-steps li::before { content: counter(jira-step); display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 4px; border-radius: 7px; font: 700 12px/1 var(--jira-mono); color: var(--jira-info); border: 1px solid color-mix(in srgb, var(--jira-info) 40%, var(--border)); background: color-mix(in srgb, var(--jira-info) 10%, transparent); }
+.app .jira-steps span { color: var(--muted); line-height: 1.45; }
+.app .jira-steps a { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-weight: 600; color: var(--jira-info); }
+.app .jira-connect-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.app .jira-connect-form label { display: grid; gap: 6px; font-weight: 500; font-size: 13px; }
+.app .jira-connect-form small { color: var(--muted); font-weight: 400; font-size: 12px; line-height: 1.45; }
+.app .jira-connect-token, .app .jira-connect-actions { grid-column: 1 / -1; }
+.app .jira-connect-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.app .jira-connect-actions .primary { display: inline-flex; align-items: center; gap: 7px; }
+.app .jira-loading p { margin: 0; color: var(--muted); }
+
+/* ---------- Área de configurações com abas ---------- */
+.app .jira-workspace { padding-top: 10px; }
+.app .jira-tabs { display: flex; gap: 2px; margin: 0 -4px 18px; padding: 0 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: thin; }
+.app[data-mode][class] .jira-tabs button[role="tab"] {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 42px; padding: 0 14px !important; margin-bottom: -1px;
+  border: 0 !important; border-radius: 8px 8px 0 0; background: transparent !important; color: var(--muted) !important; font-weight: 550; box-shadow: none !important;
+}
+.app[data-mode][class] .jira-tabs button[role="tab"]:hover { color: var(--foreground) !important; background: color-mix(in srgb, var(--foreground) 5%, transparent) !important; }
+.app[data-mode][class] .jira-tabs button[role="tab"][aria-selected="true"] { color: var(--foreground) !important; }
+.app .jira-tabs button[role="tab"][aria-selected="true"]::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--jira-info); box-shadow: 0 0 10px color-mix(in srgb, var(--jira-info) 60%, transparent); }
+.app .jira-tabs button[role="tab"][aria-selected="true"] svg { color: var(--jira-info); }
+.app .jira-tab-badge { min-width: 18px; padding: 0 5px; border-radius: 999px; font: 700 10.5px/18px var(--jira-mono); font-style: normal; text-align: center; color: #fff; background: var(--tone); }
+.app .jira-tabpanel[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) { .app .jira-tabpanel:not([hidden]) { animation: jira-fade 200ms ease-out both; } }
+@keyframes jira-fade { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* Contadores-filtro por situação */
+.app .jira-state-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+.app[data-mode][class] .jira-state-filters button {
+  display: grid; justify-items: start; gap: 1px; min-height: 58px; padding: 9px 12px !important; text-align: left;
+  border: 1px solid var(--border) !important; border-radius: 11px; background: var(--surface) !important; color: var(--foreground) !important;
+}
+.app .jira-state-filters strong { font: 600 19px/1.2 var(--jira-mono); color: var(--tone); font-variant-numeric: tabular-nums; }
+.app .jira-state-filters span { font-size: 12px; color: var(--muted); }
+.app[data-mode][class] .jira-state-filters button:hover { border-color: color-mix(in srgb, var(--tone) 45%, var(--border)) !important; }
+.app[data-mode][class] .jira-state-filters button[aria-pressed="true"] { border-color: var(--tone) !important; background: color-mix(in srgb, var(--tone) 9%, var(--surface)) !important; box-shadow: 0 0 0 1px var(--tone) inset !important; }
+.app .jira-state-filters button[aria-pressed="true"] span { color: var(--foreground); font-weight: 600; }
+
+/* Linhas de lista */
+.app .jira-row {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px;
+  padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
+  transition: border-color 160ms ease;
+}
+.app .jira-row:hover { border-color: var(--border-strong, var(--border)); }
+.app .jira-row.state-failed { border-left: 3px solid var(--jira-danger); }
+.app .jira-row.state-uncertain { border-left: 3px solid var(--jira-warning); }
+.app .jira-row.state-pending { border-left: 3px solid var(--jira-info); }
+.app .jira-row-main { flex: 1 1 340px; min-width: 0; display: grid; gap: 4px; }
+.app .jira-row-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.app .jira-row-title strong { font-size: 13.5px; overflow-wrap: anywhere; }
+.app .jira-row-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; color: var(--muted); font-size: 12px; }
+.app .jira-row-error { margin: 4px 0 0; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; color: var(--jira-danger); background: color-mix(in srgb, var(--jira-danger) 8%, transparent); }
+.app .jira-row-note { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
+.app .jira-row-side { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+.app .jira-row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.app .jira-row .jira-reconciliation { margin-top: 6px; }
+.app .jira-workspace .paged-list-rows { display: grid; gap: 8px; }
+
+/* Mapeamento de status */
+.app .jira-map { display: grid; gap: 8px; margin: 16px 0; }
+.app .jira-map-row { display: grid; grid-template-columns: minmax(130px, 200px) auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px 10px 8px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-subtle, transparent); }
+.app .jira-map-row > svg { color: var(--muted); }
+.app .jira-map-local { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.app .jira-map-local i { width: 8px; height: 8px; border-radius: 50%; background: var(--dot, var(--muted)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dot, var(--muted)) 20%, transparent); }
+.app .jira-map-row.status-doing { --dot: var(--status-doing, var(--jira-info)); }
+.app .jira-map-row.status-waiting { --dot: var(--jira-warning); }
+.app .jira-map-row.status-done { --dot: var(--jira-success); }
+
+/* Conta */
+.app .jira-account { display: grid; gap: 14px; margin-bottom: 18px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle, transparent); }
+.app .jira-account-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.app .jira-account-info > div { display: grid; min-width: 0; }
+.app .jira-account-info strong { overflow-wrap: anywhere; }
+.app .jira-account-info small { color: var(--muted); font-family: var(--jira-mono); font-size: 11.5px; }
+.app .jira-account-avatar { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 50%; font-weight: 700; color: var(--jira-info); border: 1px solid color-mix(in srgb, var(--jira-info) 40%, var(--border)); background: color-mix(in srgb, var(--jira-info) 10%, var(--surface)); }
+.app .jira-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.app[data-mode][class] button.jira-danger-button:not(:disabled) { color: var(--jira-danger) !important; }
+.app[data-mode][class] button.jira-danger-button:not(:disabled):hover { border-color: color-mix(in srgb, var(--jira-danger) 55%, var(--border)) !important; background: color-mix(in srgb, var(--jira-danger) 8%, var(--surface)) !important; }
+.app .jira-field-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.app .jira-field-row > .jira-toolbar { margin-bottom: 24px; }
+.app .jira-field-row label { display: grid; gap: 6px; flex: 1 1 280px; font-weight: 500; font-size: 13px; }
+.app .jira-field-row small { color: var(--muted); font-weight: 400; font-size: 12px; }
+
+/* ---------- Importação ---------- */
+.app .jira-flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
+.app .jira-flow li { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px 4px 5px; border-radius: 999px; font-size: 12.5px; color: var(--muted); border: 1px solid var(--border); }
+.app .jira-flow li + li::before { content: ''; width: 16px; height: 1px; margin-left: -19px; margin-right: 6px; background: var(--border-strong, var(--border)); }
+.app .jira-flow span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font: 700 11px/1 var(--jira-mono); background: var(--surface-subtle, var(--surface)); border: 1px solid var(--border); }
+.app .jira-flow li.current { color: var(--foreground); font-weight: 600; border-color: color-mix(in srgb, var(--jira-info) 55%, var(--border)); background: color-mix(in srgb, var(--jira-info) 8%, transparent); }
+.app .jira-flow li.current span { color: #fff; background: var(--jira-info); border-color: var(--jira-info); }
+.app .jira-flow li.done { color: var(--foreground); }
+.app .jira-flow li.done span { color: var(--jira-success); border-color: color-mix(in srgb, var(--jira-success) 50%, var(--border)); }
+.app .jira-step-card { display: grid; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-subtle, transparent); }
+.app .jira-workspace .jira-project-picker { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto; align-items: end; gap: 10px; }
+.app .jira-workspace .jira-project-picker > p { grid-column: 1 / -1; margin: 0; }
+.app .jira-workspace .jira-project-picker label { display: grid; gap: 6px; font-weight: 500; font-size: 13px; }
+.app .jira-workspace .jira-project-picker .error { grid-column: 1 / -1; }
+.app .jira-step-card .jira-epic-choice { margin: 0; background: var(--surface); }
+.app .jira-step-card .jira-epic-key { display: grid; gap: 6px; }
+.app .jira-step-card .jira-epic-key small { color: var(--muted); }
+.app .jira-step-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 12px; }
+.app .jira-step-card .jira-filters { margin: 0; }
+.app .jira-import :is(.jira-assignee-picker, .jira-epic-search, .jira-task-filters) > label:not(.jira-inline-check) { display: grid; gap: 6px; font-weight: 500; font-size: 13px; }
+.app .jira-import > h4 { margin: 20px 0 4px; }
+.app .jira-import-row label { display: flex; align-items: flex-start; gap: 10px; }
+.app .jira-import-row label input { margin-top: 4px; }
+.app .jira-import-row > small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 4px 0 0 26px; color: var(--muted); }
+.app .jira-import-row.is-blocked { border-left: 3px solid var(--jira-warning); }
+.app .jira-kind { padding: 0 7px; border-radius: 5px; font-size: 10.5px; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; border: 1px solid currentColor; }
+.app .jira-kind.kind-new { color: var(--jira-success); }
+.app .jira-kind.kind-updated { color: var(--jira-info); }
+.app .jira-kind.kind-unchanged, .app .jira-kind:not(.kind-new):not(.kind-updated):not(.kind-blocked) { color: var(--muted); }
+.app .jira-kind.kind-blocked { color: var(--jira-warning); }
+.app .jira-import-bar {
+  position: sticky; bottom: 12px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 14px; padding: 10px 12px 10px 16px; border: 1px solid color-mix(in srgb, var(--jira-info) 40%, var(--border)); border-radius: 12px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 12px 30px -16px rgb(0 0 0 / .5);
+}
+.app .jira-import-bar strong { font-family: var(--jira-mono); color: var(--jira-info); }
+.app .jira-danger-zone { margin-top: 18px; padding: 10px 14px; border: 1px dashed color-mix(in srgb, var(--jira-danger) 40%, var(--border)) !important; border-radius: 12px; }
+.app .jira-danger-zone summary { display: inline-flex; align-items: center; gap: 6px; color: var(--jira-danger); cursor: pointer; font-size: 13px; font-weight: 600; }
+
+/* Carregando */
+.app .jira-skeleton { display: grid; gap: 8px; }
+.app .jira-skeleton i { height: 62px; border-radius: 12px; background: linear-gradient(90deg, var(--surface-subtle, var(--surface)) 0%, color-mix(in srgb, var(--foreground) 6%, var(--surface)) 50%, var(--surface-subtle, var(--surface)) 100%) 0 0 / 200% 100%; }
+@media (prefers-reduced-motion: no-preference) { .app .jira-skeleton i { animation: jira-shimmer 1.2s ease-in-out infinite; } }
+@keyframes jira-shimmer { to { background-position: -200% 0; } }
+
+/* ---------- Telas menores ---------- */
+@media (max-width: 1100px) {
+  .app .jira-workspace .jira-project-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .jira-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .jira-state-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .app .jira-steps, .app .jira-connect-form, .app .jira-workspace .jira-project-picker { grid-template-columns: 1fr; }
+  .app .jira-state-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app .jira-conflict { grid-template-columns: 1fr !important; }
+  .app .jira-map-row { grid-template-columns: 1fr; }
+  .app .jira-map-row > svg { display: none; }
+  .app .jira-hero-actions { width: 100%; justify-content: space-between; }
+}
+@media (max-width: 460px) { .app .jira-kpis { grid-template-columns: 1fr; } }
+@media (forced-colors: active) { .app .jira-tabs button[role="tab"][aria-selected="true"]::after { background: Highlight; } }

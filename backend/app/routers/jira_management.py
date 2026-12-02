@@ -27,6 +27,21 @@ def projects(refresh:bool=False):return query(lambda remote:remote.projects(refr
 def search(key:str,q:str=''):
     return query(lambda remote:remote.search(key.upper(),q,101))
 
+@router.get('/projects/{key}/epics')
+def epics(key:str,assignee:str='',q:str='',include_completed:bool=False):
+    """Light list of the project's epics, so the user picks what to import instead of loading everything."""
+    rows=query(lambda remote:remote.epics(key.upper(),assignee.strip(),q,include_completed))
+    remote=jira.client()
+    with Session(db.engine) as s:
+        linked={link.epic_key for link in s.scalars(select(JiraProjectLink).where(JiraProjectLink.site==remote.site,JiraProjectLink.project_key==key.upper(),JiraProjectLink.epic_key!=''))}
+    return [{**row,'imported':row['key'] in linked} for row in rows]
+
+@router.get('/projects/{key}/users')
+def users(key:str,q:str=''):return query(lambda remote:remote.assignable_users(key.upper(),q))
+
+@router.get('/projects/{key}/issue-types')
+def issue_types(key:str):return query(lambda remote:remote.issue_types(key.upper()))
+
 @router.get('/projects/{key}/statuses')
 def statuses(key:str):return query(lambda remote:remote.project_statuses(key.upper()))
 
@@ -74,13 +89,20 @@ def review(session,remote,issue,settings,loaded=None):
     return {'key':issue['key'],'values':values,'task_id':task.id if task else None,'local':{field:getattr(task,field) for field in FIELDS} if task else None,'kind':kind,'changes':changes,'conflicts':conflicts,'unavailable':unavailable,'linked_count':len(links),'remote_status':(fields.get('status') or {}).get('name',''),'issue_type':issue_type.get('name',''),'issue_type_id':str(issue_type.get('id','')),'hierarchy_level':issue_type.get('hierarchyLevel'),'is_subtask':bool(issue_type.get('subtask')),'is_epic':is_epic,'epic_project_id':epic_project.id if epic_project else None,'parent_key':parent.get('key',''),'parent_summary':parent_fields.get('summary',''),'parent_type':(parent_fields.get('issuetype') or {}).get('name','')}
 
 @router.get('/projects/{key}/preview')
-def preview(key:str,include_completed:bool=False,incremental:bool=True,epic_key:str='',limit:int=301):
+def preview(key:str,include_completed:bool=False,incremental:bool=True,epic_key:str='',limit:int=301,epic_keys:str='',assignee:str='',types:str='',updated_days:int=0):
     with jira.lock:
         remote=jira.client();settings=preferences(remote.site)
         key=key.upper();epic_key=epic_key.strip().upper()
         if epic_key and epic_key.rsplit('-',1)[0]!=key:raise HTTPException(422,'O épico não pertence ao projeto Jira selecionado.')
         if limit<0 or limit>10000:raise HTTPException(422,'O limite da prévia é inválido.')
-        issues=query(lambda client:client.epic_issues(epic_key) if epic_key else client.search(key,limit=limit or None,include_completed=include_completed))
+        chosen=[item.strip().upper() for item in epic_keys.split(',') if item.strip()]
+        if len(chosen)>50:raise HTTPException(422,'Escolha no máximo 50 épicos por vez.')
+        filters={'assignee':assignee.strip(),'types':[item.strip() for item in types.split(',') if item.strip()],'updated_days':updated_days}
+        if epic_key and not chosen and not any(filters.values()):issues=query(lambda client:client.epic_issues(epic_key))
+        else:
+            if epic_key and epic_key not in chosen:chosen.append(epic_key)
+            # Chosen epics bring the epic itself and its children; other filters narrow it further. No limit: the epics bound the size.
+            issues=query(lambda client:client.search(key,limit=None if chosen else (limit or None),include_completed=include_completed,epics=chosen,**filters))
         with Session(db.engine) as s:
             issue_keys=[issue['key'] for issue in issues]
             links=list(s.scalars(select(JiraLink).where(JiraLink.site==remote.site,JiraLink.issue_key.in_(issue_keys)))) if issue_keys else []

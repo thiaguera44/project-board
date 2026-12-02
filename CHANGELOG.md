@@ -2,6 +2,49 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
+## [1.11.0] — 2026-12-02 · nova tela do Jira
+
+### Alterado
+
+- **Resumo do Jira** redesenhado: conexão com indicador "Conectado", site e "sincronizado há X min", interruptor "Sincronizar ao abrir" e quatro indicadores com ícone (tarefas vinculadas, horas a enviar com atalho "Revisar e enviar", atualizadas e conflitos). Conflitos mostram "No Jira → Aqui" lado a lado.
+- **Configurações em abas** no lugar das cinco seções recolhidas: Importar tarefas, Horas, Status, Conta e Histórico. A aba Horas mostra um contador quando há falhas ou registros pendentes. As abas funcionam com as setas do teclado, Home e End.
+- **Importação guiada** em três etapas (Projeto e filtros, Prévia, Importar), mantendo os filtros por responsável, épicos e tipo da 1.10. Cada item mostra a chave do Jira e a etiqueta Nova / Atualização / Bloqueada, e uma barra fixa mostra o total selecionado com o botão "Importar seleção".
+- **Horas e Envios e status**: contadores por situação (Todas, Pendente, Falhou, Conferir no Jira, Enviado) que também filtram a lista; cada linha mostra chave, tarefa, tempo e situação com ícone e cor, com as ações à direita.
+- **Mapeamento de status** visual: cada coluna do quadro com sua cor e uma seta para o status de destino no Jira.
+- **Conta**: e-mail e site conectados; "Alterar conexão" abre o formulário no lugar e "Desconectar" aparece como ação de risco.
+- **Primeira conexão** com passo a passo (criar token, preencher, testar) e link direto para a página de tokens da Atlassian.
+
+### Corrigido
+
+- O resumo do Jira aparece logo após conectar ou desconectar, sem trocar de página.
+- Se o histórico de sincronizações não puder ser lido, a central mostra só o erro e "Tentar novamente", em vez de contadores zerados e "Jira não configurado".
+
+### Compatibilidade
+
+- Sem mudanças de dados, backend ou fluxo: as mesmas ações, confirmações e mensagens. Funciona nos visuais Tech e Clássico, claro e escuro.
+
+## [1.10.0] — 2026-12-02 · filtros do Jira
+
+### Adicionado
+
+- **Filtro por responsável** na importação do Jira: qualquer pessoa, você, sem responsável ou alguém buscado pelo nome no projeto.
+- **Lista de épicos:** em vez de carregar o projeto inteiro, "Listar épicos" mostra só os épicos (do responsável escolhido), com status, responsável e aviso de "já importado". Você marca os que quer e a prévia traz apenas esses épicos e suas tarefas.
+- **Tarefas filtradas** por responsável, tipo de item e período de atualização (7, 30 ou 90 dias).
+- **Responsável do projeto** na escolha do projeto Jira: a lista mostra quem lidera cada projeto e pode ser filtrada por esse nome.
+
+### Alterado
+
+- Os filtros agora são aplicados pelo próprio Jira na consulta, então quadros e épicos que não interessam nem chegam a ser baixados.
+- A importação começa por padrão em "Épicos escolhidos", com você como responsável e "Criar um projeto local para cada épico" marcado.
+- O campo "Épico específico" foi substituído pela busca na lista de épicos (a chave continua funcionando na busca).
+
+## [1.9.1] — 2026-12-02 · nome do aplicativo fixo
+
+### Alterado
+
+- O nome do aplicativo agora é sempre **João RunIt**: o campo "Nome do quadro" saiu de Personalizar, e quadros que tinham outro nome passam a mostrar João RunIt. O nome do perfil continua editável em "Editar perfil".
+- Backups antigos com outro nome de quadro continuam sendo restaurados normalmente; só o nome é ignorado.
+
 ## [1.9.0] — 2026-12-01 · visual Tech
 
 ### Adicionado

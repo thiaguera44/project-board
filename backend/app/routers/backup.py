@@ -15,6 +15,7 @@ from app.schemas import BackupPayload
 
 from app import database as db
 from app.serialization import dump
+from ..branding import APP_NAME
 
 router = APIRouter()
 
@@ -50,7 +51,7 @@ def export_backup():
             'exported_at': datetime.now(timezone.utc).isoformat(),
             'profile': {'display_name': profile.display_name} if profile else None,
             'settings': {
-                'board_name': settings.board_name if settings else 'João RunIt',
+                'board_name': APP_NAME,
                 'theme': settings.theme if settings else 'azul',
                 'appearance': settings.appearance if settings else 'light',
                 'notifications_enabled': settings.notifications_enabled if settings else True,
@@ -169,7 +170,7 @@ def restore_backup(data: BackupPayload):
                     s.add(TrashItem(**item.model_dump(exclude={'snapshot'}),snapshot=json.dumps(snapshot)))
                 if data.profile:
                     s.add(Profile(id=1, display_name=data.profile.display_name.strip()))
-                s.add(WorkspaceSettings(id=1, **data.settings.model_dump()))
+                s.add(WorkspaceSettings(id=1, **{**data.settings.model_dump(), 'board_name': APP_NAME}))
                 s.commit()
             except Exception:
                 s.rollback()

@@ -25,6 +25,37 @@ def normalize_site(value):
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
 
+PROJECT_KEY=re.compile(r'[A-Z][A-Z0-9_]*')
+ISSUE_KEY=re.compile(r'[A-Z][A-Z0-9_]*-\d+')
+ACCOUNT_ID=re.compile(r'[A-Za-z0-9:_\-]{1,128}')
+
+def build_jql(project,query='',include_completed=True,assignee='',epics=(),types=(),updated_days=0):
+    """JQL with every filter applied by Jira itself, so only the needed issues are downloaded."""
+    if not PROJECT_KEY.fullmatch(project):raise JiraError('Chave de projeto inválida.',True)
+    parts=[f'project = "{project}"']
+    epics=[str(key).strip().upper() for key in epics if str(key).strip()]
+    if any(not ISSUE_KEY.fullmatch(key) or key.rsplit('-',1)[0]!=project for key in epics):raise JiraError('Os épicos precisam ser deste projeto Jira.',True)
+    if epics:
+        keys=', '.join(f'"{key}"' for key in epics)
+        parts.append(f'(parent in ({keys}) OR key in ({keys}))')
+    if query.strip():
+        value=query.strip().upper()
+        parts.append(f'key = "{value}"' if ISSUE_KEY.fullmatch(value) else 'text ~ '+json.dumps(query.strip(),ensure_ascii=False))
+    if assignee:
+        if assignee=='me':parts.append('assignee = currentUser()')
+        elif assignee=='none':parts.append('assignee is EMPTY')
+        elif ACCOUNT_ID.fullmatch(assignee):parts.append(f'assignee = "{assignee}"')
+        else:raise JiraError('Responsável inválido.',True)
+    types=[str(item) for item in types if str(item)]
+    if types:
+        if any(not item.isdigit() for item in types):raise JiraError('Tipo de item inválido.',True)
+        parts.append(f'issuetype in ({", ".join(types)})')
+    if updated_days:
+        if not 1<=int(updated_days)<=3650:raise JiraError('Período inválido.',True)
+        parts.append(f'updated >= -{int(updated_days)}d')
+    if not include_completed:parts.append('statusCategory != Done')
+    return ' AND '.join(parts)+' ORDER BY updated DESC'
+
 class JiraClient:
     _cache={}
     _cache_lock=RLock()
@@ -94,7 +125,7 @@ class JiraClient:
         def fetch():
             rows=[];start=0
             for _ in range(100):
-                page=self.request('/project/search?'+urlencode({'startAt':start,'maxResults':50}))
+                page=self.request('/project/search?'+urlencode({'startAt':start,'maxResults':50,'expand':'lead'}))
                 values=page.get('values',[]);rows.extend(values);start+=len(values)
                 if page.get('isLast') or not values or start>=page.get('total',start+1):return rows
             raise JiraError('A lista de projetos é grande demais. Não foi usada uma lista incompleta.')
@@ -107,15 +138,8 @@ class JiraClient:
                 for status in kind.get('statuses',[]):result[str(status['id'])]=status
             return list(result.values())
         return self.cached(('statuses',key),fetch)
-    def search(self,project,query='',limit=None,include_completed=True):
-        if not re.fullmatch(r'[A-Z][A-Z0-9_]*',project):raise JiraError('Chave de projeto inválida.',True)
-        jql=f'project = "{project}"'
-        if query.strip():
-            value=query.strip().upper()
-            if re.fullmatch(r'[A-Z][A-Z0-9_]*-\d+',value):jql+=f' AND key = "{value}"'
-            else:jql+=' AND text ~ '+json.dumps(query.strip(),ensure_ascii=False)
-        if not include_completed:jql+=' AND statusCategory != Done'
-        jql+=' ORDER BY updated DESC'
+    def search(self,project,query='',limit=None,include_completed=True,assignee='',epics=(),types=(),updated_days=0):
+        jql=build_jql(project,query=query,include_completed=include_completed,assignee=assignee,epics=epics,types=types,updated_days=updated_days)
         def fetch():
             rows=[];token=None;seen=set()
             for _ in range(100):
@@ -131,7 +155,33 @@ class JiraClient:
                 if token in seen:raise JiraError('O Jira repetiu a paginação. A lista incompleta foi descartada.')
                 seen.add(token)
             raise JiraError('A consulta ultrapassou 10.000 tarefas. Consulte um projeto menor.')
-        return fetch() if query.strip() or limit else self.cached(('search',project,include_completed),fetch)
+        return fetch() if query.strip() or limit else self.cached(('search',jql),fetch)
+    def issue_types(self,key):
+        """Issue types used by a project, with hierarchy level (1 = epic, -1 = subtask)."""
+        if not PROJECT_KEY.fullmatch(key):raise JiraError('Chave de projeto inválida.',True)
+        def fetch():
+            rows=self.request(f'/project/{key}').get('issueTypes',[])
+            return [{'id':str(row.get('id','')),'name':row.get('name',''),'hierarchy_level':row.get('hierarchyLevel',0),'subtask':bool(row.get('subtask'))} for row in rows if row.get('id')]
+        return self.cached(('types',key),fetch)
+    def assignable_users(self,key,query=''):
+        """People who can be assigned in the project, searched by name or e-mail."""
+        if not PROJECT_KEY.fullmatch(key):raise JiraError('Chave de projeto inválida.',True)
+        def fetch():
+            rows=self.request('/user/assignable/search?'+urlencode({'project':key,'query':query.strip(),'maxResults':20}))
+            return [{'account_id':row['accountId'],'name':row.get('displayName') or row['accountId']} for row in rows if isinstance(row,dict) and row.get('accountId') and row.get('active',True)]
+        return self.cached(('users',key,query.strip().casefold()),fetch)
+    def epics(self,key,assignee='',query='',include_completed=False,limit=200):
+        """Only the project's epics (light list), optionally by responsible person and text."""
+        epic_types=[row['id'] for row in self.issue_types(key) if row['hierarchy_level']==1 or row['name'].casefold() in ('epic','épico')]
+        if not epic_types:return []
+        jql=build_jql(key,query=query,include_completed=include_completed,assignee=assignee,types=epic_types)
+        page=self.request('/search/jql','POST',{'jql':jql,'maxResults':min(100,limit),'fields':['summary','status','assignee','updated']})
+        rows=[]
+        for issue in page.get('issues',[]):
+            fields=issue.get('fields') or {};status=fields.get('status') or {}
+            rows.append({'key':issue['key'],'summary':fields.get('summary') or issue['key'],'status':status.get('name',''),'done':(status.get('statusCategory') or {}).get('key')=='done','assignee':(fields.get('assignee') or {}).get('displayName','')})
+        return rows
+
     def transitions(self,key):return self.request(f'/issue/{key}/transitions?expand=transitions.fields').get('transitions',[])
     def transition(self,key,transition_id):return self.request(f'/issue/{key}/transitions','POST',{'transition':{'id':str(transition_id)}})
     def worklogs(self,key):

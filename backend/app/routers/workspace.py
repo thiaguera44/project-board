@@ -11,6 +11,7 @@ from app.schemas import ProfileInput, SettingsInput
 
 from app import database as db
 from app.serialization import dump
+from ..branding import APP_NAME
 
 router = APIRouter()
 
@@ -109,7 +110,7 @@ def get_settings():
     with Session(db.engine) as s:
         row = s.get(WorkspaceSettings, 1)
         return {
-            'board_name': row.board_name if row else 'João RunIt',
+            'board_name': APP_NAME,
             'theme': row.theme if row else 'azul',
             'appearance': row.appearance if row else 'light',
             'notifications_enabled': row.notifications_enabled if row else True,
@@ -121,7 +122,7 @@ def get_settings():
 def update_settings(data: SettingsInput):
     with Session(db.engine) as s:
         row = s.get(WorkspaceSettings, 1) or WorkspaceSettings(id=1)
-        row.board_name = data.board_name.strip()
+        row.board_name = APP_NAME
         row.theme = data.theme
         row.appearance = data.appearance
         row.notifications_enabled = data.notifications_enabled

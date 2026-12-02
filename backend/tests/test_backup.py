@@ -86,7 +86,7 @@ class BackupTest(unittest.TestCase):
 
         self.assertEqual(restored, {'ok': True, 'projects': 1, 'tasks': 2, 'entries': 1, 'checklist_items': 1})
         self.assertEqual(main.get_profile(), {'display_name': 'Ana'})
-        self.assertEqual(main.get_settings(), {'board_name': 'Equipe', 'theme': 'roxo', 'appearance': 'dark', 'notifications_enabled': True, 'wip_limit': 0, 'timer_reminder_hours': 3})
+        self.assertEqual(main.get_settings(), {'board_name': 'João RunIt', 'theme': 'roxo', 'appearance': 'dark', 'notifications_enabled': True, 'wip_limit': 0, 'timer_reminder_hours': 3})
         board = main.board()
         self.assertEqual(board['projects'][0]['name'], 'Aplicativo')
         self.assertEqual(board['tasks'][0]['title'], 'Criar backup')

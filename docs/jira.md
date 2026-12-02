@@ -18,8 +18,22 @@ Os worklogs são sempre registrados pela conta Atlassian conectada.
 ## Importação com revisão
 
 A organização usa projetos e tarefas do Jira como fonte da integração.
-Busque o projeto por nome ou chave e clique Preparar prévia. É possível incluir
-concluídas, ver apenas novas ou alteradas, buscar na lista e selecionar tarefas.
+Busque o projeto por nome, chave ou **responsável do projeto** (o líder do projeto
+no Jira) e diga o que trazer antes de preparar a prévia:
+
+- **Responsável:** qualquer pessoa, você, sem responsável ou alguém buscado pelo
+  nome entre as pessoas atribuíveis do projeto (`/user/assignable/search`).
+- **Épicos escolhidos** (padrão): **Listar épicos** traz só os épicos do projeto
+  (pelo tipo de hierarquia 1), filtrados pelo responsável do épico e por texto.
+  Marque os épicos desejados; a prévia traz cada épico e suas tarefas filhas, sem
+  limite, porque os épicos já delimitam o tamanho. Opcionalmente, só as tarefas do
+  mesmo responsável. Épicos já importados aparecem marcados como tal.
+- **Tarefas filtradas:** tarefas do projeto pelo responsável, tipo e período de
+  atualização (7, 30 ou 90 dias), com as 300 mais recentes por padrão.
+
+Todos os filtros entram no JQL enviado ao Jira (`project`, `parent`, `assignee`,
+`issuetype`, `updated`, `statusCategory`), então só os itens necessários são
+baixados. Valores de responsável, tipo e épico são validados antes de compor o JQL.
 A consulta de importação percorre todas as páginas; não importa uma lista truncada.
 Consultas acima de 10.000 tarefas ou paginação repetida são recusadas.
 

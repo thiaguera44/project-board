@@ -3,6 +3,7 @@
 from datetime import date
 from typing import Literal, get_args
 from pydantic import BaseModel, Field, model_validator, field_validator
+from .branding import APP_NAME
 
 
 class AutomaticBackupInput(BaseModel):
@@ -66,7 +67,8 @@ class ProfileInput(BaseModel):
     display_name: str = Field(min_length=1, max_length=80, pattern=r'.*\S.*')
 
 class SettingsInput(BaseModel):
-    board_name: str = Field(min_length=1, max_length=40, pattern=r'.*\S.*')
+    # Kept for compatibility with older clients and backups; the server always stores APP_NAME.
+    board_name: str = APP_NAME
     theme: Literal['azul','verde','roxo','terracota','grafite'] = 'azul'
     appearance: Literal['light','dark'] = 'light'
     notifications_enabled: bool = True
@@ -262,7 +264,7 @@ class BackupPayload(BaseModel):
     format_version: Literal[1]
     exported_at: str
     profile: ProfileInput | None = None
-    settings: SettingsInput = SettingsInput(board_name='João RunIt')
+    settings: SettingsInput = SettingsInput()
     jira_links:list[BackupJiraLink]=[]
     jira_worklogs:list[BackupJiraWorklog]=[]
     jira_projects:list[BackupJiraProject]=[]

@@ -33,6 +33,13 @@ class MigrationTests(unittest.TestCase):
                 migrations.app_rename(connection)
                 self.assertEqual(connection.exec_driver_sql('SELECT board_name FROM workspace_settings').scalar(), expected)
 
+    def test_fixed_app_name_replaces_any_custom_board_name(self):
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql('DELETE FROM workspace_settings')
+            connection.exec_driver_sql("INSERT INTO workspace_settings (id, board_name, theme, appearance, notifications_enabled, wip_limit, timer_reminder_hours) VALUES (1, 'Meu quadro', 'azul', 'light', 1, 0, 3)")
+            migrations.fixed_app_name(connection)
+            self.assertEqual(connection.exec_driver_sql('SELECT board_name FROM workspace_settings').scalar(), 'João RunIt')
+
     def test_failed_upgrade_rolls_back_schema_and_version(self):
         def fail(connection):
             connection.exec_driver_sql('CREATE TABLE failed_upgrade (id INTEGER)')
