@@ -49,10 +49,11 @@ def delete_entry(entry_id:int):
 @router.get('/api/timers')
 def list_timers():
     with Session(db.engine) as s:
-        rows = s.execute(select(ActiveTimer, Task.title).outerjoin(
+        rows = s.execute(select(ActiveTimer, Task.title, Project.name).outerjoin(
             Task, Task.id == ActiveTimer.task_id
-        ).order_by(ActiveTimer.id))
-        return [{**dump(timer), 'task_title': title or 'Tarefa'} for timer, title in rows]
+        ).outerjoin(Project, Project.id == Task.project_id).order_by(ActiveTimer.id))
+        return [{**dump(timer), 'task_title': title or 'Tarefa', 'project_name': project or ''}
+                for timer, title, project in rows]
 
 @router.post('/api/timer/start',status_code=201)
 def start_timer(data: TimerInput):

@@ -77,6 +77,10 @@ class TimerPauseTest(unittest.TestCase):
 
                 parallel = main.start_timer(main.TimerInput(task_id=11))
                 self.assertIsNone(parallel['paused_at'])
+                from app.routers.time_entries import list_timers
+                listed = {timer['task_id']: timer for timer in list_timers()}
+                self.assertEqual(listed[11]['task_title'], 'Paralela')
+                self.assertEqual(listed[11]['project_name'], 'Projeto')
                 resumed = main.resume_timer(10)
                 self.assertIsNone(resumed['paused_at'])
                 with self.assertRaises(HTTPException) as duplicate:

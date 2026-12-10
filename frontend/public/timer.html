@@ -3,92 +3,182 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cronômetros · João RunIt</title>
+  <title>Cronômetro · João RunIt</title>
   <style>
-    :root{font-family:'Segoe UI',sans-serif;color:#29323e;background:#f7f9f8;font-size:13px}
-    *{box-sizing:border-box}html,body{min-height:100%}body{margin:0;padding:16px}h1,p{margin:0}
-    header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
-    h1{font-size:16px;font-weight:650}.count{font-size:11px;color:#63806b;background:#e6f0e9;padding:4px 8px;border-radius:20px}
-    #status{font-size:11px;color:#8a5c4c;min-height:16px;margin-bottom:5px}
-    #list{display:grid;gap:9px}.timer{background:white;border:1px solid #dfe7e2;border-radius:9px;padding:12px}
-    .name{font-weight:600;overflow-wrap:anywhere}.clock{font-size:25px;font-variant-numeric:tabular-nums;letter-spacing:1px;color:#426a51;margin:8px 0 10px}
-    .timer.paused{background:#f5f7f6}.timer.paused .clock{color:#718278}.state{font-size:11px;color:#718278;margin:-5px 0 9px}
-    .actions{display:flex;gap:7px;flex-wrap:wrap}button{font:inherit;border:1px solid #d8e3dc;background:#edf5ef;color:#426a51;border-radius:6px;padding:7px 10px;cursor:pointer}
-    button:last-child{background:white;color:#68756b}button:disabled{opacity:.5;cursor:wait}button:focus-visible{outline:3px solid #93b8dc;outline-offset:2px}
-    .empty{padding:24px 12px;text-align:center;color:#75877a;line-height:1.6;background:white;border:1px dashed #d8e3dc;border-radius:9px}
-    body.dark{color:#e7edf3;background:#10171f;color-scheme:dark}body.dark .count{color:#b8d5c1;background:#263c2d}body.dark .timer,body.dark .empty{background:#19232d;border-color:#34414d}body.dark .timer.paused{background:#222b31}body.dark .clock{color:#9fc5ac}body.dark button{background:#263c2d;border-color:#3b5945;color:#c5dfcd}body.dark button:last-child{background:#202b35;border-color:#3a4855;color:#c2ccd5}
+    /* Compact timer bar that stays on top of the other windows. */
+    :root{--accent:#354f63;--accent-fg:#fff;--bar:#fff;--panel:#f8f9fc;--line:#dfe4ec;--text:#111a33;--muted:#667085;--hover:color-mix(in srgb,#375d79 10%,#fff);--danger:#c93d47;font-family:'Segoe UI',system-ui,sans-serif;font-size:13px;color:var(--text);color-scheme:light}
+    :root.dark{color-scheme:dark}
+    *{box-sizing:border-box}html,body{margin:0;background:var(--bar);overflow:hidden}
+    button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.5;cursor:wait}
+    button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+    /* The desktop window itself has rounded corners and a shadow (Windows 11). */
+    .shell{background:var(--bar);overflow:hidden}
+    .bar{display:flex;align-items:center;gap:8px;height:48px;padding:0 8px 0 14px}
+    .grip{flex:1;min-width:0;display:flex;align-items:center;gap:10px;height:100%;cursor:grab}
+    .grip:active{cursor:grabbing}
+    .title{flex:1 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .project{flex:0 1 auto;max-width:34%;display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden}
+    .project span{overflow:hidden;text-overflow:ellipsis}
+    .dot{flex:none;width:8px;height:8px;border-radius:50%;background:#f59e0b}
+    .dot.running{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.2)}
+    .more{flex:none;font-size:11px;color:var(--muted);background:var(--hover);border-radius:10px;padding:1px 7px}
+    .clock{flex:none;font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+    .clock.paused{color:var(--muted)}
+    .icon{flex:none;display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:50%;background:transparent;color:var(--muted)}
+    .icon:hover{background:var(--hover);color:var(--text)}
+    .icon svg{width:14px;height:14px}
+    .play{background:var(--accent);color:var(--accent-fg)}.play:hover{background:var(--accent);filter:brightness(1.12);color:var(--accent-fg)}
+    .chevron svg{transition:transform .15s}.open .chevron svg{transform:rotate(180deg)}
+    .empty{flex:1;color:var(--muted)}
+    .panel{display:none;border-top:1px solid var(--line);background:var(--panel);padding:6px}
+    .open .panel{display:block}
+    /* Near the bottom of the screen the list opens above the bar. */
+    .shell.up{display:flex;flex-direction:column-reverse}.shell.up .panel{border-top:0;border-bottom:1px solid var(--line)}
+    .row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;padding:7px 8px;border-radius:8px}
+    .row.selected{background:var(--hover)}
+    .row .name{min-width:0;border:0;background:none;padding:0;text-align:left;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .row .sub{grid-column:1;color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .row .time{grid-row:1;grid-column:2;font-variant-numeric:tabular-nums;font-weight:600}
+    .row .actions{grid-column:1/-1;display:flex;gap:6px;margin-top:5px}
+    .actions button,.footer button{border:1px solid var(--line);background:var(--bar);border-radius:6px;padding:4px 9px;font-size:12px}
+    .actions button:hover,.footer button:hover{background:var(--hover)}
+    .actions .danger{color:var(--danger)}
+    .footer{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px 2px}
+    #status{color:var(--muted);font-size:11px;min-height:14px}
   </style>
 </head>
 <body>
-  <header><h1>Cronômetros</h1><span class="count" id="count">0 cronômetros</span></header>
-  <p id="status" role="status"></p>
-  <main id="list"></main>
+  <div class="shell" id="shell">
+    <div class="bar">
+      <div class="grip pywebview-drag-region" id="grip" title="Arraste para mover"></div>
+      <button class="icon play" id="toggle" type="button" hidden></button>
+      <button class="icon chevron" id="expand" type="button" aria-expanded="false" title="Mais opções"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg></button>
+      <button class="icon" id="app" type="button" title="Abrir o João RunIt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg></button>
+    </div>
+    <div class="panel" id="panel">
+      <div id="list"></div>
+      <div class="footer"><span id="status" role="status"></span><button type="button" id="close">Fechar barra</button></div>
+    </div>
+  </div>
   <script>
-    let board={active_timers:[]};
-    const list=document.getElementById('list');
-    const status=document.getElementById('status');
-    const count=document.getElementById('count');
+    const ICONS={
+      play:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+      pause:'<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"/><rect x="13.5" y="5" width="4" height="14" rx="1"/></svg>'
+    };
+    // Colors published by the main window (src/timerPalette.ts); settings are the fallback before it runs.
+    const PALETTE_KEY='joao-runit:timer-palette';
+    const ACCENTS={azul:'#354f63',verde:'#42644f',roxo:'#5d4d76',terracota:'#865344',grafite:'#454f5b'};
+    const DARK={'--bar':'#171f2b','--panel':'#121b27','--line':'#303c4b','--text':'#f3f6fb','--muted':'#a7b2c2'};
+    const $=id=>document.getElementById(id);
+    const shell=$('shell'),grip=$('grip'),toggle=$('toggle'),list=$('list'),status=$('status');
+    let timers=[],selected=null,busy=false,statusTimer=0,growUp=false;
+    const native=()=>window.pywebview&&window.pywebview.api;
     const pad=value=>String(value).padStart(2,'0');
-    function elapsed(timer){
+    function seconds(timer){
       const live=timer.paused_at?0:Math.max(0,(Date.now()-new Date(timer.started_at).getTime())/1000);
-      const seconds=Math.max(0,Math.floor(timer.elapsed_seconds+live));
-      return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(pad).join(':');
+      return Math.max(0,Math.floor(timer.elapsed_seconds+live));
     }
-    function tick(){
-      for(const clock of document.querySelectorAll('[data-task-id]')){
-        const timer=board.active_timers.find(item=>item.task_id===Number(clock.dataset.taskId));
-        if(timer)clock.textContent=elapsed(timer);
-      }
-    }
+    const clock=timer=>{const s=seconds(timer);return [Math.floor(s/3600),Math.floor(s/60)%60,s%60].map(pad).join(':')};
+    const current=()=>timers.find(timer=>timer.task_id===selected)||timers.find(timer=>!timer.paused_at)||timers[0];
+    function el(tag,props={},...children){const node=Object.assign(document.createElement(tag),props);node.append(...children);return node}
+    function say(text){status.textContent=text;clearTimeout(statusTimer);statusTimer=setTimeout(()=>{status.textContent=''},6000)}
+    // The window grows when the list opens and shrinks back to the bar.
+    function fit(){const api=native();if(api&&api.fit_height)api.fit_height(Math.ceil(shell.getBoundingClientRect().height),growUp)}
+    // First opening: bottom right corner of this screen, above the taskbar (same units as the window).
+    function place(){const api=native();if(api&&api.place)api.place(screen.availLeft+screen.availWidth-window.innerWidth-16,screen.availTop+screen.availHeight-window.innerHeight-16)}
     function render(){
-      const timers=board.active_timers||[];
-      count.textContent=`${timers.length} ${timers.length===1?'cronômetro':'cronômetros'}`;
-      list.replaceChildren();
-      if(!timers.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='Nenhum cronômetro em andamento. Inicie um pelo Kanban.';list.append(empty);return;}
-      for(const timer of timers){
-        const card=document.createElement('article');card.className='timer'+(timer.paused_at?' paused':'');
-        const name=document.createElement('div');name.className='name';name.textContent=timer.task_title||'Tarefa';
-        const clock=document.createElement('div');clock.className='clock';clock.dataset.taskId=timer.task_id;
-        const state=document.createElement('div');state.className='state';state.textContent=timer.paused_at?'Pausado':'Em andamento';
-        const actions=document.createElement('div');actions.className='actions';
-        const toggle=document.createElement('button');toggle.textContent=timer.paused_at?'Retomar':'Pausar';toggle.onclick=()=>act(timer.task_id,timer.paused_at?'resume':'pause',card);
-        const stop=document.createElement('button');stop.textContent='Parar e registrar';stop.onclick=()=>act(timer.task_id,'stop',card);
-        const discard=document.createElement('button');discard.textContent='Descartar';discard.onclick=()=>act(timer.task_id,'discard',card);
-        actions.append(toggle,stop,discard);card.append(name,clock,state,actions);list.append(card);
+      const timer=current();
+      grip.replaceChildren();
+      if(!timer){
+        grip.append(el('span',{className:'empty',textContent:'Nenhum cronômetro em andamento'}));
+        toggle.hidden=true;
+      }else{
+        selected=timer.task_id;
+        grip.append(el('span',{className:'title',textContent:timer.task_title||'Tarefa',title:timer.task_title||''}));
+        if(timer.project_name){const dot=el('i',{className:'dot'+(timer.paused_at?'':' running')});grip.append(el('span',{className:'project',title:timer.project_name},dot,el('span',{textContent:timer.project_name})))}
+        if(timers.length>1)grip.append(el('span',{className:'more',textContent:'+'+(timers.length-1),title:`${timers.length} cronômetros`}));
+        grip.append(el('span',{className:'clock'+(timer.paused_at?' paused':''),id:'clock',textContent:clock(timer)}));
+        toggle.hidden=false;toggle.innerHTML=timer.paused_at?ICONS.play:ICONS.pause;
+        toggle.title=timer.paused_at?'Retomar':'Pausar';toggle.setAttribute('aria-label',toggle.title);
+        toggle.disabled=busy;
       }
-      tick();
+      list.replaceChildren();
+      if(!timers.length)list.append(el('p',{className:'row',textContent:'Inicie um cronômetro pelo Kanban.'}));
+      for(const item of timers){
+        const name=el('button',{type:'button',className:'name',textContent:item.task_title||'Tarefa',title:'Mostrar na barra'});
+        name.onclick=()=>{selected=item.task_id;render()};
+        const actions=el('div',{className:'actions'},
+          button(item.paused_at?'Retomar':'Pausar',()=>act(item.task_id,item.paused_at?'resume':'pause')),
+          button('Parar e registrar',()=>act(item.task_id,'stop')),
+          button('Descartar',()=>act(item.task_id,'discard'),'danger'));
+        const time=el('span',{className:'time',textContent:clock(item)});time.dataset.taskId=item.task_id;
+        list.append(el('div',{className:'row'+(item.task_id===selected?' selected':'')},name,time,
+          el('span',{className:'sub',textContent:(item.project_name||'')+(item.paused_at?' · Pausado':'')}),actions));
+      }
+      requestAnimationFrame(fit);
+    }
+    function button(text,onclick,className=''){const node=el('button',{type:'button',textContent:text,className,disabled:busy});node.onclick=onclick;return node}
+    function tick(){
+      const timer=current(),node=$('clock');
+      if(timer&&node)node.textContent=clock(timer);
+      for(const time of list.querySelectorAll('[data-task-id]')){const item=timers.find(t=>t.task_id===Number(time.dataset.taskId));if(item)time.textContent=clock(item)}
     }
     async function load(){
       try{
         const response=await fetch('/api/timers');
         if(!response.ok)throw Error();
-        const timers=await response.json();
-        if(JSON.stringify(timers)!==JSON.stringify(board.active_timers)||!list.childElementCount){
-          board.active_timers=timers;
-          render();
-        }
-      }
-      catch{status.textContent='Não foi possível atualizar os cronômetros.';}
+        const next=await response.json();
+        if(JSON.stringify(next)!==JSON.stringify(timers)){timers=next;render()}
+      }catch{say('Não foi possível atualizar os cronômetros.')}
     }
-    async function act(taskId,kind,card){
+    async function act(taskId,kind){
       if(kind==='discard'&&!confirm('Descartar o tempo deste cronômetro sem registrar horas?'))return;
-      for(const button of card.querySelectorAll('button'))button.disabled=true;
+      busy=true;render();
       try{
         const response=await fetch(`/api/timer/${taskId}${kind==='discard'?'':'/'+kind}`,{method:kind==='discard'?'DELETE':'POST'});
         if(!response.ok)throw Error();
         const result=await response.json();
-        status.textContent=kind==='stop'?`Tempo registrado: ${Math.round(result.hours*60)} min.`:kind==='discard'?'Cronômetro descartado.':kind==='pause'?'Cronômetro pausado.':'Cronômetro retomado.';
-        await load();
-      }catch{status.textContent='Não foi possível concluir a ação.';await load();}
-      finally{for(const button of card.querySelectorAll('button'))button.disabled=false;}
+        say(kind==='stop'?`Tempo registrado: ${Math.round(result.hours*60)} min.`:kind==='discard'?'Cronômetro descartado.':kind==='pause'?'Cronômetro pausado.':'Cronômetro retomado.');
+      }catch{say('Não foi possível concluir a ação.')}
+      finally{busy=false;await load();render()}
     }
-    fetch('/api/settings').then(response=>response.json()).then(settings=>{
-      document.body.classList.toggle('dark',settings.appearance==='dark');
-      document.title=`Cronômetros · ${settings.board_name}`;
+    toggle.onclick=()=>{const timer=current();if(timer)act(timer.task_id,timer.paused_at?'resume':'pause')};
+    $('expand').onclick=()=>{
+      const open=!shell.classList.contains('open');
+      // Decided when opening, kept until closing, so the bar does not jump.
+      if(open)growUp=window.screenY+window.innerHeight/2>screen.availTop+screen.availHeight/2;
+      shell.classList.toggle('up',growUp);shell.classList.toggle('open',open);
+      $('expand').setAttribute('aria-expanded',String(open));render();
+    };
+    $('app').onclick=()=>{const api=native();if(api&&api.open_app)api.open_app();else if(window.opener)window.opener.focus()};
+    $('close').onclick=()=>{const api=native();if(api&&api.close_bar)api.close_bar();else window.close()};
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&shell.classList.contains('open'))$('expand').click()});
+    function applyPalette(palette){
+      const root=document.documentElement,vars={'--bar':palette.surface,'--panel':palette.subtle,'--line':palette.border,'--text':palette.foreground,
+        '--muted':palette.muted,'--accent':palette.primary,'--accent-fg':palette.primaryForeground,'--hover':palette.soft,'--danger':palette.danger};
+      for(const [name,value] of Object.entries(vars))if(value)root.style.setProperty(name,value);
+      root.classList.toggle('dark',palette.mode==='dark');
+    }
+    function loadPalette(){
+      try{const saved=JSON.parse(localStorage.getItem(PALETTE_KEY)||'null');if(saved){applyPalette(saved);return true}}catch{}
+      return false;
+    }
+    if(!loadPalette())fetch('/api/settings').then(response=>response.json()).then(settings=>{
+      const accent=ACCENTS[settings.theme]||ACCENTS.azul;
+      applyPalette(settings.appearance==='dark'
+        ?{mode:'dark',surface:DARK['--bar'],subtle:DARK['--panel'],border:DARK['--line'],foreground:DARK['--text'],muted:DARK['--muted'],primary:accent,primaryForeground:'#fff',soft:`color-mix(in srgb,${accent} 22%,#171f2b)`}
+        :{mode:'light',primary:accent,soft:`color-mix(in srgb,${accent} 10%,#fff)`});
     }).catch(()=>{});
-    // While the window is minimized nothing is drawn: skip the clock and the requests.
-    load();setInterval(()=>{if(!document.hidden)tick();},1000);setInterval(()=>{if(!document.hidden)load();},2500);
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)load();});
+    // Theme changed in the main window: follow it right away.
+    window.addEventListener('storage',event=>{if(event.key===PALETTE_KEY)loadPalette()});
+    // The bridge may be ready before this script runs.
+    let bridged=false;const ready=()=>{if(bridged)return;bridged=true;place();fit()};
+    window.addEventListener('pywebviewready',ready);if(native()&&native().place)ready();
+    // While the bar is hidden nothing is drawn: skip the clock and the requests.
+    render();load();
+    setInterval(()=>{if(!document.hidden)tick()},1000);
+    setInterval(()=>{if(!document.hidden)load()},2500);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
   </script>
 </body>
 </html>

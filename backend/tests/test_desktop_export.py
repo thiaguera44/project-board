@@ -64,5 +64,12 @@ class DesktopExportTest(unittest.TestCase):
             target.unlink(missing_ok=True)
 
 
-if __name__ == '__main__':
-    unittest.main()
+class TimerBarPositionTest(unittest.TestCase):
+    def test_uses_saved_position_only_when_it_is_on_a_screen(self):
+        from types import SimpleNamespace
+        screen = SimpleNamespace(x=0, y=0, width=1920, height=1080)
+        self.assertEqual(desktop.timer_bar_position({'x': 300, 'y': 20}, [screen]), (300, 20))
+        # No saved position, or a monitor that was disconnected: the page places the bar.
+        self.assertIsNone(desktop.timer_bar_position({}, [screen]))
+        self.assertIsNone(desktop.timer_bar_position({'x': 2500, 'y': 20}, [screen]))
+        self.assertIsNone(desktop.timer_bar_position({'x': 300, 'y': 20}, []))

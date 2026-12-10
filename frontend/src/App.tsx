@@ -34,6 +34,7 @@ import useBoardIndex from './useBoardIndex';
 import useTimerSync from './useTimerSync';
 import useShortcuts, { shortcutList } from './useShortcuts';
 import { apiUpload } from './api';
+import { publishTimerPalette, readTimerPalette } from './timerPalette';
 // Pages that are rarely opened load on demand, so the first screen starts faster.
 const DailyTimeReview=lazy(()=>import('./DailyTimeReview'));
 const SyncCenter=lazy(()=>import('./SyncCenter'));
@@ -43,7 +44,7 @@ const ReportsPage=lazy(()=>import('./ReportsPage'));
 const onDemand=(content:ReactNode)=><Suspense fallback={<div className="panel" role="status">Carregando…</div>}>{content}</Suspense>;
 const taskTitleOrder = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 import { FolderKanban, Columns3, ListTodo, Clock3, History, Plus, ArrowUpRight, ChevronRight, X, Trash2, Pencil, Check, CircleCheck, Play, PlayCircle, Pause, Square, AlertTriangle, Download, Upload, Archive, ArchiveRestore, BellRing, MessageSquare, Paperclip, ExternalLink, Tags, Repeat2 } from 'lucide-react';
-type NativeApi={save_csv?:(name:string,content:string)=>Promise<boolean>;save_pdf?:(name:string,content:string)=>Promise<boolean>;show_timer?:()=>Promise<boolean>;save_backup?:(name:string,content:string)=>Promise<boolean>;load_backup?:()=>Promise<string|null>;open_attachment?:(storedName:string)=>Promise<boolean>;check_update?:()=>Promise<UpdateInfo>;install_update?:(url:string,version:string,digest:string)=>Promise<UpdateInfo>};
+type NativeApi={save_csv?:(name:string,content:string)=>Promise<boolean>;save_pdf?:(name:string,content:string)=>Promise<boolean>;show_timer?:(background?:string)=>Promise<boolean>;save_backup?:(name:string,content:string)=>Promise<boolean>;load_backup?:()=>Promise<string|null>;open_attachment?:(storedName:string)=>Promise<boolean>;check_update?:()=>Promise<UpdateInfo>;install_update?:(url:string,version:string,digest:string)=>Promise<UpdateInfo>};
 const nativeApi=()=>(window as Window & {pywebview?:{api?:NativeApi}}).pywebview?.api;
 export default function App(){
  const [board,setBoard]=useState<Board>(empty),[storedPage,setRawPage]=useInterfacePreference('page'),[query,setQuery]=useInterfacePreference('query'),[project,setProject]=useInterfacePreference('project'),[priority,setPriority]=useInterfacePreference('priority'),[status,setStatus]=useInterfacePreference('status'),[labelFilter,setLabelFilter]=useInterfacePreference('labelFilter'),[modal,setModal]=useState<EditorState|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[collapsed,setCollapsed]=useInterfacePreference('collapsed');
@@ -241,10 +242,15 @@ export default function App(){
   if(native?.save_csv){try{await native.save_csv(filename,content)}catch{setError('Não foi possível salvar o relatório.')}return;}
   const link=document.createElement('a');link.href=URL.createObjectURL(new Blob(['\ufeff'+content],{type:'text/csv;charset=utf-8'}));link.download=filename;link.click();URL.revokeObjectURL(link.href);
  }
+ // The pinned timer bar runs in its own window: it follows the theme, mode and visual style published here.
+ useEffect(()=>{const frame=requestAnimationFrame(()=>{const app=document.querySelector('.app');if(app)publishTimerPalette(readTimerPalette(app,settings.appearance))});return()=>cancelAnimationFrame(frame)},[settings.theme,settings.appearance,visualStyle]);
  async function openFloatingTimer(){
   const native=nativeApi();
-  if(native?.show_timer){try{await native.show_timer()}catch{setError('Não foi possível abrir a janela flutuante.')}return;}
-  window.open('/timer','project-board-timers','width=390,height=340');
+  const app=document.querySelector('.app');
+  const palette=app?readTimerPalette(app,settings.appearance):null;
+  if(palette)publishTimerPalette(palette);
+  if(native?.show_timer){try{await native.show_timer(palette?.surface||'')}catch{setError('Não foi possível abrir o cronômetro fixo.')}return;}
+  window.open('/timer','project-board-timers','width=520,height=56');
  }
  async function checkForUpdate(manual=true){
   const native=nativeApi();if(!native?.check_update){if(manual)setUpdateInfo({status:'error',message:'A verificação está disponível no aplicativo para Windows.'});return}

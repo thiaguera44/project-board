@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock3, ExternalLink } from 'lucide-react';
+import { Clock3, PictureInPicture2 } from 'lucide-react';
 import type { ActiveTimer, Task } from './types';
 import TimerElapsed from './TimerElapsed';
 import useTimerClock from './useTimerClock';
@@ -41,7 +41,7 @@ export default function TimerDesk({ reminderHours = 3, timers, tasks, busy, onPa
       {timers.length > 0 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
         {expanded ? 'Recolher' : timers.length > 1 ? `Ver ${timers.length} cronômetros` : 'Mais opções'}
       </button>}
-      <button type="button" onClick={onFloat}><ExternalLink size={14}/> Janela flutuante</button>
+      <button type="button" onClick={onFloat}><PictureInPicture2 size={14}/> Fixar na tela</button>
     </div>
   </section>;
 }

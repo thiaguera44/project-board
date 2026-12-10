@@ -1,6 +1,7 @@
 """Launch João RunIt (formerly Project Board) as a local Windows desktop application."""
 
 import os
+import re
 import base64
 import json
 from datetime import date
@@ -8,7 +9,7 @@ from html import escape
 from pathlib import Path
 import subprocess
 import sys
-from threading import Event, Thread
+from threading import Event, Thread, Timer
 import time
 from urllib.request import urlopen
 
@@ -66,22 +67,146 @@ def notification_worker(base_url: str, data_dir: Path, stop: Event) -> None:
         stop.wait(60)
 
 
+TIMER_BAR_SIZE = (520, 48)
+
+
+class TimerBarApi:
+    """Calls from the timer bar page. Attributes starting with _ stay hidden from JavaScript."""
+
+    def __init__(self, owner: 'DesktopApi') -> None:
+        self._owner = owner
+
+    def fit_height(self, height: int, grow_up: bool = False) -> bool:
+        return self._owner.fit_timer(height, grow_up)
+
+    def open_app(self) -> bool:
+        return self._owner.open_main_window()
+
+    def place(self, x: int, y: int) -> bool:
+        return self._owner.place_timer(x, y)
+
+    def close_bar(self) -> bool:
+        return self._owner.close_timer()
+
+
+def timer_bar_position(saved: dict, screens: list) -> tuple[int, int] | None:
+    """Saved position when it is still on a connected screen; otherwise None (the page places the bar)."""
+    width, height = TIMER_BAR_SIZE
+    x, y = saved.get('x'), saved.get('y')
+    if isinstance(x, int) and isinstance(y, int):
+        for screen in screens:
+            if screen.x <= x <= screen.x + screen.width - 80 and screen.y <= y <= screen.y + screen.height - height:
+                return x, y
+    return None
+
+
+def round_corners(window) -> None:
+    """Windows 11 rounded corners for the frameless bar (ignored on older Windows)."""
+    try:
+        import ctypes
+        hwnd = window.native.Handle.ToInt32()
+        preference = ctypes.c_int(2)  # DWMWCP_ROUND
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(preference), ctypes.sizeof(preference))
+    except Exception:
+        pass
+
+
 class DesktopApi:
     def __init__(self, base_url: str, data_dir: Path | None = None) -> None:
         self.base_url = base_url
         self.attachments_dir = (data_dir or Path.cwd()) / 'attachments'
-        self.timer_window = None
+        self._position_file = (data_dir or Path.cwd()) / 'timer-position.json'
+        self._timer_window = None
+        self._timer_placed = False
+        self._save_position = None
 
-    def show_timer(self) -> bool:
-        if self.timer_window is not None:
-            self.timer_window.restore()
+    def show_timer(self, background: str = '') -> bool:
+        """Opens the compact timer bar that stays on top of the other windows.
+
+        background is the app surface color, so the window does not flash another color while loading.
+        """
+        if self._timer_window is not None:
+            self._timer_window.show()
+            self._timer_window.restore()
             return True
+        try:
+            saved = json.loads(self._position_file.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            saved = {}
+        try:
+            screens = webview.screens
+        except Exception:
+            screens = []
+        position = timer_bar_position(saved if isinstance(saved, dict) else {}, screens)
+        self._timer_placed = position is not None
+        x, y = position if position else (None, None)
+        width, height = TIMER_BAR_SIZE
         window = webview.create_window(
-            'Cronômetros · João RunIt', f'{self.base_url}/timer',
-            width=390, height=340, min_size=(320, 180), on_top=True,
+            'Cronômetro · João RunIt', f'{self.base_url}/timer', js_api=TimerBarApi(self),
+            width=width, height=height, x=x, y=y, min_size=(320, 40), resizable=False,
+            frameless=True, easy_drag=False, shadow=True, on_top=True,
+            background_color=background if re.fullmatch(r'#[0-9a-fA-F]{6}', background or '') else '#ffffff',
         )
-        self.timer_window = window
-        window.events.closed += lambda *args: setattr(self, 'timer_window', None)
+        self._timer_window = window
+        window.events.shown += lambda *args: round_corners(window)
+        window.events.moved += self._timer_moved
+        window.events.closed += lambda *args: setattr(self, '_timer_window', None)
+        return True
+
+    def _timer_moved(self, *args) -> None:
+        # Moving fires many events while dragging: save once it settles.
+        if len(args) < 2:
+            return
+        position = {'x': int(args[0]), 'y': int(args[1])}
+        if self._save_position is not None:
+            self._save_position.cancel()
+
+        def save() -> None:
+            try:
+                self._position_file.write_text(json.dumps(position), encoding='utf-8')
+            except OSError:
+                pass
+
+        self._save_position = Timer(0.6, save)
+        self._save_position.daemon = True
+        self._save_position.start()
+
+    def fit_timer(self, height: int, grow_up: bool = False) -> bool:
+        """Grows the window for the timer list; near the bottom of the screen it grows upward."""
+        window = self._timer_window
+        if window is None:
+            return False
+        from webview.window import FixPoint
+        anchor = (FixPoint.SOUTH if grow_up else FixPoint.NORTH) | FixPoint.WEST
+        try:
+            window.resize(TIMER_BAR_SIZE[0], max(TIMER_BAR_SIZE[1], min(int(height), 600)), anchor)
+        except (TypeError, ValueError):
+            return False
+        return True
+
+    def place_timer(self, x: int, y: int) -> bool:
+        """First opening without a saved position: the page sends the corner of its own screen."""
+        window = self._timer_window
+        if window is None or self._timer_placed:
+            return False
+        self._timer_placed = True
+        try:
+            window.move(int(x), int(y))
+        except (TypeError, ValueError):
+            return False
+        return True
+
+    def open_main_window(self) -> bool:
+        main = webview.windows[0] if webview.windows else None
+        if main is None:
+            return False
+        main.show()
+        main.restore()
+        return True
+
+    def close_timer(self) -> bool:
+        if self._timer_window is not None:
+            self._timer_window.destroy()
         return True
 
     def check_update(self) -> dict:

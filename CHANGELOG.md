@@ -2,6 +2,16 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
+## [1.16.0] — 2026-12-10 · cronômetro fixo na tela
+
+### Alterado
+
+- **Cronômetro fixo na tela:** "Fixar na tela" (antes "Janela flutuante") abre uma barra compacta, sem moldura, que fica por cima das outras janelas, com a tarefa, o projeto, o tempo e o botão de pausar/retomar.
+- A seta da barra abre a lista de cronômetros com **Pausar/Retomar**, **Parar e registrar** e **Descartar**; com mais de um, clicar no nome escolhe qual aparece na barra.
+- O botão de expandir traz a janela principal do João RunIt para a frente.
+- A barra segue a **paleta do sistema**: cor do tema, modo claro/escuro e estilo visual escolhidos em Personalizar, e muda na hora quando você troca o tema.
+- A barra pode ser arrastada para qualquer lugar e volta para a mesma posição da próxima vez (se o monitor não estiver mais conectado, volta para o canto inferior direito).
+
 ## [1.15.0] — 2026-12-02 · Status Jira no cartão
 
 ### Alterado
