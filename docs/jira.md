@@ -101,6 +101,8 @@ vinculada e em cada projeto ligado a um épico:
 - **"Status Jira" no cartão** (Kanban e cartão do projeto) mostra o status atual
   no Jira. Ao clicar, aparecem só os status para os quais o item pode ir pelo
   workflow e que correspondem à coluna do cartão. A escolha é enviada na hora.
+- **Na Lista de tarefas**, ele aparece na coluna Status, abaixo do status local
+  das tarefas vinculadas, e funciona do mesmo jeito.
 - **No formulário da tarefa ou do projeto**, o campo "Status Jira" acompanha o
   status escolhido no formulário e é enviado ao salvar.
 - **Correspondência entre status e colunas:** pela categoria do Jira (a fazer,

@@ -253,6 +253,10 @@
 
 /* Status Jira on cards, project cards and forms (1.15) */
 .app .card-jira-status { margin-top: 6px; }
+.app .table-jira-status { margin-top: 6px; }
+.app .table-jira-status .jira-status-chip, .app .table-jira-status .jira-status-chip-editor { max-width: 160px; white-space: normal; }
+/* Keeps the row buttons in view at the default window size. */
+.app table.with-jira-status th, .app table.with-jira-status td { padding-left: 10px; padding-right: 10px; }
 .app .jira-status-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-height: 26px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--foreground); font-size: 11.5px; line-height: 1.2; cursor: pointer; }
 .app .jira-status-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .app .jira-status-chip > i { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 3px; background: var(--jira-info); color: #fff; font: 700 9px/1 var(--jira-mono, monospace); font-style: normal; flex: none; }

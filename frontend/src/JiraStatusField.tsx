@@ -34,7 +34,7 @@ export function JiraStatusChip({kind,id,column,issueKey,status,disabled,onChange
  }
  const label=status?.name||'Status Jira';
  if(!open)return <button type="button" className={'jira-status-chip'+(pending?' needs-choice':'')} disabled={disabled} onClick={()=>void show()}
-  aria-label={pending?`Escolher status do Jira para ${issueKey}`:`Status do Jira de ${issueKey}: ${label}. Alterar`} title={pending?'O status no Jira não corresponde a esta coluna. Clique para escolher.':'Alterar o status no Jira'}>
+  aria-label={pending?`Escolher status do Jira para ${issueKey}`:`Status do Jira de ${issueKey}: ${label}. Alterar`} title={pending?'O status no Jira não corresponde a esta coluna. Clique para escolher.':`${label} · Alterar o status no Jira`}>
   {pending?<AlertTriangle size={12} aria-hidden/>:<i aria-hidden>J</i>}<span>{pending?'Escolher status Jira':label}</span><ChevronDown size={12} aria-hidden/></button>;
  return <span className="jira-status-chip-editor" onKeyDown={e=>{if(e.key==='Escape'){e.stopPropagation();setOpen(false)}}}>
   {!data&&!error&&<span className="subtle">Carregando status…</span>}

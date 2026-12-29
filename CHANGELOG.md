@@ -2,11 +2,13 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
-## [1.16.1] — 2026-12-29 · aviso ao excluir horas
+## [1.16.1] — 2026-12-29 · Status Jira na Lista e aviso ao excluir horas
 
 ### Alterado
 
+- **"Status Jira" na Lista de tarefas:** nas tarefas vinculadas, a coluna Status mostra também o status atual no Jira. Ao clicar, aparecem os status que correspondem à coluna da tarefa, como no cartão do Kanban, e a escolha vai para o Jira na hora.
 - **Aviso ao excluir horas enviadas:** ao excluir um lançamento que já foi ao Jira, ou cujo envio ainda não foi confirmado, a confirmação avisa que a exclusão vale só no João RunIt e que as horas podem continuar no Jira.
+- **Cronômetro fixo aberto por outro programa:** outro programa do mesmo computador pode abrir e fechar a barra "Fixar na tela" pela API local, sem abrir uma segunda barra.
 
 ## [1.16.0] — 2026-12-10 · cronômetro fixo na tela
 
