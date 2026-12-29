@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 import subprocess
 import sys
-from threading import Event, Thread, Timer
+from threading import Event, Lock, Thread, Timer
 import time
 from urllib.request import urlopen
 
@@ -117,6 +117,8 @@ class DesktopApi:
         self.attachments_dir = (data_dir or Path.cwd()) / 'attachments'
         self._position_file = (data_dir or Path.cwd()) / 'timer-position.json'
         self._timer_window = None
+        self._timer_lock = Lock()  # the page and the local API may ask for the bar at the same time
+        self._timer_background = ''
         self._timer_placed = False
         self._save_position = None
 
@@ -124,7 +126,14 @@ class DesktopApi:
         """Opens the compact timer bar that stays on top of the other windows.
 
         background is the app surface color, so the window does not flash another color while loading.
+        Without it (a request from the local API) the last color the page sent is used.
         """
+        with self._timer_lock:
+            return self._show_timer(background)
+
+    def _show_timer(self, background: str) -> bool:
+        if re.fullmatch(r'#[0-9a-fA-F]{6}', background or ''):
+            self._timer_background = background
         if self._timer_window is not None:
             self._timer_window.show()
             self._timer_window.restore()
@@ -145,13 +154,21 @@ class DesktopApi:
             'Cronômetro · João RunIt', f'{self.base_url}/timer', js_api=TimerBarApi(self),
             width=width, height=height, x=x, y=y, min_size=(320, 40), resizable=False,
             frameless=True, easy_drag=False, shadow=True, on_top=True,
-            background_color=background if re.fullmatch(r'#[0-9a-fA-F]{6}', background or '') else '#ffffff',
+            background_color=self._timer_background or '#ffffff',
         )
         self._timer_window = window
         window.events.shown += lambda *args: round_corners(window)
         window.events.moved += self._timer_moved
-        window.events.closed += lambda *args: setattr(self, '_timer_window', None)
+        window.events.closed += lambda *args: self._timer_closed(window)
         return True
+
+    def _timer_closed(self, window) -> None:
+        # A late event from an old bar must not forget the one opened after it.
+        if self._timer_window is window:
+            self._timer_window = None
+
+    def timer_is_open(self) -> bool:
+        return self._timer_window is not None
 
     def _timer_moved(self, *args) -> None:
         # Moving fires many events while dragging: save once it settles.
@@ -205,8 +222,11 @@ class DesktopApi:
         return True
 
     def close_timer(self) -> bool:
-        if self._timer_window is not None:
-            self._timer_window.destroy()
+        with self._timer_lock:
+            window = self._timer_window
+            if window is not None:
+                window.destroy()
+                self._timer_closed(window)
         return True
 
     def check_update(self) -> dict:
@@ -359,6 +379,7 @@ def main() -> None:
     root = Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parent))
     sys.path.insert(0, str(root / 'backend'))
     from app.main import app
+    from app.routers.desktop_window import register_timer_bar
 
     config = uvicorn.Config(app, host='127.0.0.1', port=0, log_level='warning', access_log=False)
     server = uvicorn.Server(config)
@@ -379,9 +400,13 @@ def main() -> None:
     notification_thread = Thread(target=notification_worker, args=(base_url, data_dir, notification_stop), daemon=True)
     notification_thread.start()
     try:
-        webview.create_window('João RunIt', f'{base_url}/', width=1280, height=800, min_size=(900, 600), js_api=DesktopApi(base_url, data_dir))
+        api = DesktopApi(base_url, data_dir)
+        main_window = webview.create_window('João RunIt', f'{base_url}/', width=1280, height=800, min_size=(900, 600), js_api=api)
+        # Only after the main window is up: the bar is a child window and needs its GUI loop.
+        main_window.events.shown += lambda *args: register_timer_bar(api)
         webview.start()
     finally:
+        register_timer_bar(None)
         notification_stop.set()
         notification_thread.join(timeout=2)
         server.should_exit = True

@@ -62,6 +62,8 @@ app.include_router(labels_router)
 from app.routers.time_entries import router as time_entries_router
 from app.routers.time_entries import save_entry, create_entry, update_entry, delete_entry, start_timer, timer_elapsed_seconds, pause_timer, resume_timer, stop_timer, discard_timer
 app.include_router(time_entries_router)
+from app.routers.desktop_window import router as desktop_window_router
+app.include_router(desktop_window_router)
 
 if web_dir.is_dir():
     app.mount('/assets', StaticFiles(directory=web_dir / 'assets'), name='assets')
