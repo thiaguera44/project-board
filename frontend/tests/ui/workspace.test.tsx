@@ -73,6 +73,18 @@ describe('Fluxos principais da interface',()=>{
   await user.click(desk.getAllByRole('button',{name:'Parar e registrar'})[0]);
   expect(card('Entrega').getByRole('button',{name:'Iniciar'})).toBeInTheDocument();expect(card('Revisão').getByRole('button',{name:'Pausar'})).toBeInTheDocument();
  });
+ it.each([
+  ['sent',/já foi enviado ao Jira[\s\S]*continuam no Jira/],
+  ['uncertain',/ainda não foi confirmado[\s\S]*confira no Jira/],
+  ['failed',/^Excluir este registro de horas\?$/],
+  ['pending',/^Excluir este registro de horas\?$/],
+ ])('ao excluir horas, avisa quando elas estão ou podem estar no Jira (%s)',async(state,message)=>{
+  data.entries=[{id:9,task_id:1,task_title:'Entrega',hours:1,note:'',created_at:'2026-10-01T12:00:00+00:00',jira_state:state}];
+  const ask=vi.spyOn(window,'confirm').mockReturnValue(false);const user=await workspace();
+  await user.click(within(screen.getByRole('navigation')).getByRole('button',{name:'Horas'}));await user.click(screen.getByRole('button',{name:'Excluir registro de Entrega'}));
+  expect(ask).toHaveBeenCalledTimes(1);expect(ask.mock.calls[0][0]).toMatch(message);
+  expect(apiRequest).not.toHaveBeenCalledWith('/entries/9','DELETE');ask.mockRestore();
+ });
  it('filtra tarefas pela busca sem modificar o quadro',async()=>{
   const user=await workspace();await user.click(within(screen.getByRole('navigation')).getByRole('button',{name:/^Tarefas/}));await user.type(screen.getByRole('textbox',{name:'Buscar projetos e tarefas'}),'Revisão');
   expect(screen.getByRole('button',{name:'Revisão',exact:true})).toBeInTheDocument();expect(screen.queryByRole('button',{name:'Entrega',exact:true})).not.toBeInTheDocument();expect(data.tasks).toHaveLength(2);
