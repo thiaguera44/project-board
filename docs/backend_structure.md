@@ -32,6 +32,8 @@ em `main` para compatibilidade com os testes e chamadas existentes.
 
 - `routers/time_entries.py`: horas e cronômetros.
 
+- `routers/desktop_window.py`: abrir e fechar o cronômetro fixo a partir de outro programa do computador.
+
 - `routers/backup.py`: exportação, validação e restauração.
 
 

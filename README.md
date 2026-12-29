@@ -273,6 +273,9 @@ Principais rotas. A lista completa, incluindo as do Jira (`/api/integrations/jir
 | POST | `/api/timer/{task_id}/resume` | Retomar o cronômetro da tarefa |
 | POST | `/api/timer/{task_id}/stop` | Parar o cronômetro da tarefa e registrar as horas |
 | DELETE | `/api/timer/{task_id}` | Descartar o cronômetro da tarefa |
+| GET | `/api/desktop/timer-window` | Saber se o cronômetro fixo está aberto (só no aplicativo desktop) |
+| POST | `/api/desktop/timer-window` | Abrir ou trazer de volta o cronômetro fixo |
+| DELETE | `/api/desktop/timer-window` | Fechar o cronômetro fixo |
 
 Os formatos dos campos e exemplos de requisição estão disponíveis na documentação interativa da API em execução.
 
