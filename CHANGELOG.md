@@ -2,6 +2,12 @@
 
 Todas as alterações relevantes deste projeto serão documentadas aqui.
 
+## [1.16.1] — 2026-12-29 · aviso ao excluir horas
+
+### Alterado
+
+- **Aviso ao excluir horas enviadas:** ao excluir um lançamento que já foi ao Jira, ou cujo envio ainda não foi confirmado, a confirmação avisa que a exclusão vale só no João RunIt e que as horas podem continuar no Jira.
+
 ## [1.16.0] — 2026-12-10 · cronômetro fixo na tela
 
 ### Alterado

@@ -10,7 +10,7 @@ import ArchivedPage from './ArchivedPage';
 import ProjectsPage from './ProjectsPage';
 import TaskTable from './TaskTable';
 import WorkspaceEditorModal, { type EditorState } from './WorkspaceEditorModal';
-import { HoursPage } from './ActivityPages';
+import { HoursPage, deleteEntryQuestion } from './ActivityPages';
 import { formatDuration, durationFromParts } from './duration';
 import AppSidebar, { areas, pageAlias } from './AppSidebar';
 import TodayPage from './TodayPage';
@@ -395,7 +395,7 @@ export default function App(){
    {onDemand(<JiraSettings importOnly onChanged={refresh}/>)}
   </section>
  </ModalFrame>}
- {page==='Horas registradas'&&<HoursPage entries={board.entries} tasks={[...board.tasks,...board.archived_tasks]} projects={[...board.projects,...board.archived_projects]} onEdit={entry=>setModal({kind:'hours',entry})} onDelete={entry=>{if(confirm('Excluir este registro de horas?'))void mutate('/entries/'+entry.id,'DELETE')}}/>}
+ {page==='Horas registradas'&&<HoursPage entries={board.entries} tasks={[...board.tasks,...board.archived_tasks]} projects={[...board.projects,...board.archived_projects]} onEdit={entry=>setModal({kind:'hours',entry})} onDelete={entry=>{if(confirm(deleteEntryQuestion(entry)))void mutate('/entries/'+entry.id,'DELETE')}}/>}
  {page==='Relatórios'&&onDemand(<ReportsPage entries={board.entries} tasks={board.tasks} projects={board.projects} from={reportFrom} to={reportTo} project={reportProject} onFrom={setReportFrom} onTo={setReportTo} onProject={setReportProject} onExportCsv={()=>void exportReport()} onExportPdf={()=>void exportPdfReport()}/>)}
  {page==='Revisão diária'&&onDemand(<DailyTimeReview entries={board.entries} onEdit={entry=>setModal({kind:'hours',entry})} onTask={id=>{const task=board.tasks.find(t=>t.id===id);if(task)setModal({kind:'task',task})}} onChanged={refresh}/>)}
  {page==='Sincronizações'&&onDemand(<SyncCenter onTask={id=>{const task=board.tasks.find(t=>t.id===id);if(task)setModal({kind:'task',task})}} onSettings={()=>setPage('Integrações')} onChanged={refresh}/>)}

@@ -7,6 +7,14 @@ import { entryDay, type Entry, type Movement, type Project, type Task } from './
 
 const jiraStates:Record<string,string>={pending:'Pendente',failed:'Falhou',uncertain:'Em conferência',sent:'Enviado',unlinked:'Sem vínculo'};
 
+/** Deleting is local only: hours that reached (or may have reached) Jira stay there, so the question says it. */
+export const deleteEntryQuestion=(entry:Entry)=>{
+ const question='Excluir este registro de horas?';
+ if(entry.jira_state==='sent')return `${question}\n\nEle já foi enviado ao Jira. A exclusão vale só aqui: as horas continuam no Jira e, se for o caso, precisam ser removidas por lá.`;
+ if(entry.jira_state==='uncertain')return `${question}\n\nO envio ao Jira ainda não foi confirmado e as horas podem já estar lá. A exclusão vale só aqui: confira no Jira se precisa removê-las também.`;
+ return question;
+};
+
 export function HoursPage({entries,tasks,projects,onEdit,onDelete}:{entries:Entry[];tasks:Task[];projects:Project[];onEdit:(entry:Entry)=>void;onDelete:(entry:Entry)=>void}){
  const [project,setProject]=useState(''),[jiraFilter,setJiraFilter]=useState('');
  const tasksById=new Map(tasks.map(task=>[task.id,task]));
